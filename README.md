@@ -76,7 +76,14 @@ docker compose up -d --no-build --pull never --wait
 docker compose exec web python manage.py demo
 ```
 
-При сборке из исходников в каталоге `mango-bank` выполните следующие команды.
+Для сборки из Git сначала скачайте репозиторий. Если у вас уже есть копия, перейдите в её корень с файлом `compose.yaml`.
+
+```sh
+git clone https://github.com/andrk774/mango-bank.git
+cd mango-bank
+```
+
+Соберите приложение и запустите его на пустом учебном томе.
 
 ```sh
 docker compose build web
@@ -108,16 +115,7 @@ date;description;amount;category
 
 ## Mango Ecosystem
 
-Для автономного запуска портал не нужен. Комплект содержит каталог приложения и `integrations/mango-ecosystem.patch` для портала, Mango ID и локального Compose. Патч проверен на коммите `557dc48` репозитория andrk774/mango-ecosystem. В локальном дереве разработки эти правки уже присутствуют. Если в клоне уже есть Mango Bank, не применяйте патч повторно. Только для старой версии портала без Mango Bank выполните из корня распакованного комплекта, указав свой путь.
-
-```sh
-set -e
-eco=/path/to/mango-ecosystem
-test ! -e "$eco/mango-bank"
-git -C "$eco" apply --check "$PWD/integrations/mango-ecosystem.patch"
-git -C "$eco" apply "$PWD/integrations/mango-ecosystem.patch"
-cp -R mango-bank "$eco/mango-bank"
-```
+Mango Bank можно запускать отдельно. [Mango Ecosystem](https://github.com/andrk774/mango-ecosystem) содержит настройки общего входа и ссылку из портала. Для интеграции достаточно актуальной версии портала и Mango ID. Исходники Mango Bank остаются в собственном каталоге. Сохраните существующие тома и конфигурацию перед обновлением.
 
 Настройте отдельный HTTPS-домен с доверенным сертификатом и перенаправлением на локальный порт 18456. В портале задайте `MANGO_BANK_URL=https://bank.example.org` и перезапустите обновлённый сервис. В шапке командной работы появится ссылка. Адрес не должен содержать путь, параметры или пароль. Для единого входа создайте конфиденциальный клиент `mango-bank` в Mango ID, включите Authorization Code и PKCE S256. Точный callback — `https://bank.example.org/auth/callback`. Отключите implicit flow, password grant и service accounts.
 
@@ -143,7 +141,7 @@ BANK_RELEASE_OWNER=local-preview python tests/gate.py
 python tests/browser.py
 ```
 
-Локально пройдены 102 теста и контрольное восстановление на учебных данных. Отдельно проверены Chromium на ширинах от 320 до 1440 пикселей, запуск Docker с отключённой сетью и откат на отдельной копии. Для повторения последней проверки нужна распакованная предыдущая версия.
+Команда `tests/gate.py` запускает тесты и проверяет восстановление на учебных данных. Отдельно проверены Chromium на ширинах от 320 до 1440 пикселей, запуск Docker с отключённой сетью и откат на отдельной копии. Для повторения последней проверки нужна распакованная предыдущая версия.
 
 ~~~sh
 python tests/rollback.py /path/to/0.4.1/mango-bank

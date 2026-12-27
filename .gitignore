@@ -1,3 +1,39 @@
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+**/secrets/
+**/private/
+**/generated/
+**/artifacts/
+**/data/
+**/backups/
+**/coverage/
+**/.runtime/
+**/config.json
+**/identity.json
+**/*.log
+**/*.pid
+**/*.dump
+**/*.pem
+**/*.key
+**/*.apk
+**/*.jar
+**/__pycache__/
+**/bin/
+**/keycloak-libs/
+**/validator-classes/
+
+# Local artifacts and credentials
+/artifacts/
+/output/
+**/*.private.json
+**/*.private.env
+*.dpapi
+*.p12
+*.pfx
+
+# Project files
 .env
 var/
 __pycache__/
@@ -7,3 +43,4 @@ __pycache__/
 *.zip
 *.tar.gz
 .venv/
+!/.env.example
