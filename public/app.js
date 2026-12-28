@@ -207,6 +207,33 @@ function transactions(items, personal = false) {
     })
     .join("");
 }
+// Keep only display preferences in memory, scoped to the signed-in demo account/month.
+const historyPreferences = new Map();
+function historyDialog() {
+  const scope = JSON.stringify([data.user.name, month]);
+  const saved = historyPreferences.get(scope) || { from: "", to: "", category: "" };
+  const categories = [...new Set(data.history.map((e) => e.category))].sort();
+  dialog("История демо-счёта", `<p>Демо-счёт @${esc(data.user.name)} · ${esc(month)}. Фильтры действуют внутри выбранного месяца.</p>
+    <div class="two">${field("С даты", "from", 'type="date"', saved.from)}${field("По дату", "to", 'type="date"', saved.to)}</div>
+    <label>Категория<select name="history-category"><option value="">Все категории</option>${categories.map((c) => `<option value="${esc(c)}"${c === saved.category ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+    <button type="button" id="history-reset">Сбросить фильтры</button><p id="history-count" role="status"></p><div id="history-results"></div>
+    ${data.history.length === 500 ? "<p>Доступны последние 500 операций выбранного месяца.</p>" : ""}`);
+  const form = modal.querySelector("#action");
+  const refresh = () => {
+    const state = { from: form.elements.from.value, to: form.elements.to.value, category: form.elements["history-category"].value };
+    historyPreferences.set(scope, state);
+    const invalid = state.from && state.to && state.from > state.to;
+    const rows = invalid ? [] : data.history.filter((row) => (!state.from || row.day >= state.from) && (!state.to || row.day <= state.to) && (!state.category || row.category === state.category));
+    modal.querySelector("#history-count").textContent = invalid ? "Начало периода должно быть не позже конца." : `Найдено операций: ${rows.length}`;
+    modal.querySelector("#history-results").innerHTML = rows.length ? transactions(rows) : "<p>По выбранным фильтрам операций нет.</p>";
+  };
+  form.addEventListener("change", refresh);
+  form.querySelector("#history-reset").addEventListener("click", () => {
+    form.elements.from.value = form.elements.to.value = form.elements["history-category"].value = "";
+    refresh();
+  });
+  refresh();
+}
 function chart(list) {
   const total = list.reduce((s, e) => s + e.amount, 0);
   if (!total) return empty("Нет расходов за этот месяц");
@@ -458,14 +485,7 @@ async function act(a, id, button) {
       },
     );
   }
-  if (a === "history")
-    return dialog(
-      "История демо-счёта",
-      transactions(data.history) +
-        (data.history.length === 500
-          ? "<p>Показаны последние 500 операций.</p>"
-          : ""),
-    );
+  if (a === "history") return historyDialog();
   if (a === "add") {
     return dialog(
       "Личная операция",
