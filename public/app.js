@@ -118,7 +118,8 @@ async function api(path, body, scope = data?.owner) {
     headers: {
       "Content-Type": "application/json",
       "X-Mango": "1",
-      ...(actor && (path === "assistant" || path.startsWith("payment-prefs"))
+      // load() discards drafts and reloads if the session changed on another tab.
+      ...(actor && !path.startsWith("state?")
         ? { "X-Mango-User": actor }
         : {}),
       ...(scope ? { "X-Mango-Shop": scope } : {}),

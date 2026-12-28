@@ -151,8 +151,6 @@ def ask(req: Request, d: Question):
     with s.db() as c:
         c.execute("PRAGMA query_only=ON")
         n = s.user(c, req)
-        if req.headers.get("X-Mango-User", n) != n:
-            s.error("Аккаунт изменился. Обновите страницу", 409)
         now = personal.today()
         mode = d.mode
         q = insights.normalize(d.q).strip("?!., ")

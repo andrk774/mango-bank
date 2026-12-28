@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 assert os.getenv("PAYMENT_MODE", "offline") == "offline"
+assert os.geteuid() != 0
 assert Path("/state").is_dir() and not Path("/state/bank.db").exists()
 
 

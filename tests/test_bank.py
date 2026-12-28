@@ -72,6 +72,19 @@ class Bank(unittest.TestCase):
         self.a.post("/api/logout", json={}).raise_for_status()
         self.assertEqual(self.a.get("/api/state").status_code, 401)
 
+    def test_stale_tab_cannot_read_or_transfer_in_new_account(self):
+        before = [self.state(c)["balance"] for c in self.clients]
+        stale = {"X-Mango-User": "bob"}
+        self.assertEqual(self.a.get("/api/plans", headers=stale).status_code, 409)
+        for endpoint in ("transfer/preview", "transfer"):
+            result = self.a.post("/api/" + endpoint, json=self.tx, headers=stale)
+            self.assertEqual(result.status_code, 409)
+        self.assertEqual([self.state(c)["balance"] for c in self.clients], before)
+        self.a.post(
+            "/api/transfer", json=self.tx, headers={"X-Mango-User": "alice"}
+        ).raise_for_status()
+        self.assertEqual(self.state()["balance"], before[0] - self.tx["amount"])
+
     def test_double_submit(self):
         for _ in range(2):
             self.a.post("/api/transfer", json=self.tx).raise_for_status()

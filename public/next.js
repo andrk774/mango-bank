@@ -414,6 +414,7 @@ async function v4action(a, id, button) {
         method: "POST",
         headers: {
           "X-Mango": "1",
+          "X-Mango-User": data.user.name,
           "Content-Type": "application/json",
           ...(data.owner ? { "X-Mango-Shop": data.owner } : {}),
         },

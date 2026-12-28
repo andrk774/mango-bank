@@ -89,6 +89,38 @@ class Lab(unittest.TestCase):
 
 
 class Payments(Lab):
+    def test_admin_read_revoke_clears_only_this_shops_rights(self):
+        self.add("second", True)
+        staff = self.add(
+            "staff", False, "read/owner", "issue/owner", "check/owner",
+            "export/owner", "finance/owner", "payroll/owner",
+            "read/second", "finance/second", "agent/payment",
+        )
+        with s.db(True) as c:
+            ctl.change(c, "staff", "read", "owner", False)
+            self.assertFalse(ctl.shops(c, "staff").get("owner"))
+            self.assertTrue(ctl.has(c, "staff", "agent", "payment"))
+            self.assertEqual(ctl.shops(c, "staff")["second"][1], {"read", "finance"})
+            for permission in ctl.RIGHTS:
+                self.assertFalse(ctl.has(c, "staff", permission, "owner"))
+        self.assertEqual(staff.get("/api/state").status_code, 401)
+        self.post(self.a, "shop/grants", name="staff", role="read", grant=True)
+        with s.db() as c:
+            self.assertEqual(ctl.shops(c, "staff")["owner"][1], {"read"})
+
+    def test_read_grant_never_restores_legacy_permissions(self):
+        with s.db(True) as c:
+            with self.assertRaises(ValueError):
+                ctl.change(c, "client", "finance", "owner")
+            # Old installations could retain dormant rights without read.
+            c.execute("INSERT INTO grants VALUES('client','issue','owner')")
+        self.post(self.a, "shop/grants", name="client", role="read", grant=True)
+        self.assertEqual(self.session("client").get("/api/state").json()["rights"], ["read"])
+        with s.db(True) as c:
+            ctl.change(c, "client", "check", "owner")
+            ctl.change(c, "client", "read", "owner")
+            self.assertEqual(ctl.shops(c, "client")["owner"][1], {"read", "check"})
+
     def test_session_and_delegation(self):
         extra = self.session("owner")
         self.assertEqual(len(self.desk(self.a)["sessions"]), 2)

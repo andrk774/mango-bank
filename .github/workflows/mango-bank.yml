@@ -11,8 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements-test.txt
@@ -24,7 +26,18 @@ jobs:
         env:
           BANK_CHROMIUM: ""
       - run: docker compose config --quiet && docker compose build web
+      - name: Exercise banking operations offline in a disposable container
+        run: |
+          docker run --rm -i --pull never --network none --read-only \
+            --cap-drop ALL --security-opt=no-new-privileges:true \
+            --tmpfs /state:rw,noexec,nosuid,nodev,uid=11056,mode=700,size=64m \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            "$(docker compose config --images)" python - < tests/container.py
       - run: docker compose up -d --no-build --wait --wait-timeout 60
-      - run: curl -fsS http://127.0.0.1:18456/health
+      - name: Check the published health endpoint
+        run: |
+          code=$(curl -sS --max-time 10 -o "$RUNNER_TEMP/health.json" -w '%{http_code}' http://127.0.0.1:18456/health)
+          test "$code" = 200
+          jq -e '.status == "ok"' "$RUNNER_TEMP/health.json"
       - if: always()
         run: docker compose down

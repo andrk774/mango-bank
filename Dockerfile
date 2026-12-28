@@ -13,5 +13,5 @@ RUN --mount=type=bind,target=/src --mount=type=secret,id=build_ca \
     chmod -R a+rX /app
 USER mango
 EXPOSE 8470
-HEALTHCHECK --start-period=8s --interval=30s --timeout=5s CMD python -c "import urllib.request as r;r.urlopen('http://127.0.0.1:8470/health',timeout=3)"
+HEALTHCHECK --start-period=8s --interval=30s --timeout=5s CMD ["python","-c","import http.client,json,sys; c=http.client.HTTPConnection('127.0.0.1',8470,timeout=3); c.request('GET','/health'); r=c.getresponse(); sys.exit(0 if r.status==200 and json.load(r).get('status')=='ok' else 1)"]
 CMD ["python","-m","uvicorn","main:app","--host","0.0.0.0","--port","8470","--no-access-log","--no-proxy-headers"]

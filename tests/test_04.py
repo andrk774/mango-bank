@@ -290,6 +290,33 @@ class Merchant04(Lab):
         )
         self.assertEqual([x["id"] for x in self.get("attention")["tickets"]], [b])
 
+    def test_merged_ticket_retention_does_not_stop_worker(self):
+        src, dst = [
+            self.post(self.a, "support", topic="general", body=body)["id"]
+            for body in ("Обращение", "Продолжение")
+        ]
+        self.post(
+            self.a, f"support/{src}/documents", kind="request", text="Данные", preview=False
+        )
+        self.post(self.a, f"support/{dst}/merge", source=src)
+        cutoff = s.now() - 90 * 86400
+        with s.db(True) as c:
+            c.execute("UPDATE tickets SET closed=? WHERE id=?", (cutoff + 1, src))
+        with patch.object(s, "now", return_value=cutoff + 90 * 86400):
+            settlement.tick()
+            self.assertEqual(len(self.get(f"support/{dst}")["linked"]), 1)
+        with patch.object(s, "now", return_value=cutoff + 90 * 86400 + 1):
+            settlement.tick()
+            self.assertEqual(self.a.get(f"/api/support/{src}").status_code, 404)
+            self.assertFalse(self.get(f"support/{dst}")["linked"])
+            self.assertEqual(self.a.get("/health/worker").json()["age_seconds"], 0)
+        with s.db() as c:
+            for table in ("documents", "messages"):
+                self.assertIsNone(
+                    c.execute(f"SELECT 1 FROM {table} WHERE ticket=?", (src,)).fetchone()
+                )
+            self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
+
 
 class Personal04(Lab):
     def test_wallets_moves_and_daily(self):

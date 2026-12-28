@@ -146,6 +146,15 @@ def change(c, n, role, scope="", grant=True, actor=None):
                 ).fetchone()
             ):
                 raise ValueError("Нужен магазин того же контура")
+            can_read = has(c, n, "read", scope)
+            if grant and role != "read" and not can_read:
+                raise ValueError("Сначала предоставьте право просмотра")
+            if role == "read" and (not grant or not can_read):
+                # A new delegation must not inherit rights left by older CLI revocations.
+                c.executemany(
+                    "DELETE FROM grants WHERE name=? AND scope=? AND role=?",
+                    [(n, scope, right) for right in RIGHTS - {"read"}],
+                )
         elif role == "agent":
             if scope not in TEAMS:
                 raise ValueError("Неверная очередь")
@@ -396,9 +405,4 @@ def grant_right(req: Request, d: Grant):
         if not d.grant and not has(c, d.name, d.role, n):
             s.error("Такого права нет", 409)
         change(c, d.name, d.role, n, d.grant, actor=n)
-        if not d.grant and d.role == "read":
-            c.execute(
-                "DELETE FROM grants WHERE scope=? AND name=? AND role IN ('issue','check','export','finance','payroll')",
-                (n, d.name),
-            )
         return {"ok": True}

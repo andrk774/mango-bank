@@ -175,4 +175,8 @@ def user(c, req):
     ).fetchone()
     if not row:
         error("Войдите в Mango Bank", 401)
+    # Another tab can replace the shared session cookie while a form is open.
+    # Only the session identifies the user. The UI header may only veto a mismatch.
+    if req.headers.get("X-Mango-User", row[0]) != row[0]:
+        error("Аккаунт изменился. Обновите страницу", 409)
     return row[0]

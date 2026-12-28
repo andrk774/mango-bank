@@ -23,10 +23,15 @@ def maintenance(c):
     now = s.now()
     personal.reminders(c)
     c.execute("DELETE FROM gateway_metrics WHERE hour<?", (now // 3600 - 23,))
+    cutoff = now - 90 * 86400
+    # Both ends of a merge reference tickets without ON DELETE CASCADE.
     c.execute(
-        "DELETE FROM tickets WHERE closed IS NOT NULL AND closed<=?",
-        (now - 90 * 86400,),
+        """DELETE FROM merges WHERE EXISTS (
+          SELECT 1 FROM tickets WHERE id IN (merges.source, merges.target) AND closed<=?
+        )""",
+        (cutoff,),
     )
+    c.execute("DELETE FROM tickets WHERE closed<=?", (cutoff,))
     c.execute(
         "DELETE FROM applications WHERE status='withdrawn' AND updated<=?",
         (now - 30 * 86400,),

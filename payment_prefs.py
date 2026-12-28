@@ -35,14 +35,6 @@ class Template(Input):
         return self
 
 
-def owner(c, req):
-    # Shop permissions never convey access to another person's shortcuts.
-    name = s.user(c, req)
-    if req.headers.get("X-Mango-User", name) != name:
-        s.error("Аккаунт изменился. Обновите страницу", 409)
-    return name
-
-
 def preferences(c, name):
     return dict(
         favorites=[
@@ -64,13 +56,13 @@ def preferences(c, name):
 @router.get("")
 def get_preferences(req: Request):
     with s.db() as c:
-        return preferences(c, owner(c, req))
+        return preferences(c, s.user(c, req))
 
 
 @router.post("/favorite")
 def favorite(req: Request, d: Favorite):
     with s.db(True) as c:
-        name = owner(c, req)
+        name = s.user(c, req)
         if d.saved:
             c.execute(
                 """INSERT INTO payment_favorites(owner,target) VALUES(?,?)
@@ -91,7 +83,7 @@ def favorite(req: Request, d: Favorite):
 @router.post("/templates")
 def save_template(req: Request, d: Template):
     with s.db(True) as c:
-        name = owner(c, req)
+        name = s.user(c, req)
         if d.kind == "transfer":
             if d.target == name:
                 s.error("Выберите другого получателя")
@@ -126,7 +118,7 @@ def save_template(req: Request, d: Template):
 @router.post("/templates/{tid}/delete")
 def delete_template(req: Request, tid: Annotated[int, Path(gt=0, lt=2**63)], d: Input):
     with s.db(True) as c:
-        name = owner(c, req)
+        name = s.user(c, req)
         if not c.execute(
             "DELETE FROM payment_templates WHERE owner=? AND id=?", (name, tid)
         ).rowcount:
