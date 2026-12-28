@@ -25,6 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def server():
     with tempfile.TemporaryDirectory() as tmp:
         env = {"BANK_HOME": tmp, "PAYMENT_MODE": "offline", "PATH": os.environ["PATH"]}
+        for name in ("PYTHONPATH", "PYTHONUTF8"):
+            if name in os.environ:
+                env[name] = os.environ[name]
         if os.name == "nt":
             # Windows needs the system root to load the socket provider.
             env["SystemRoot"] = os.environ["SystemRoot"]
