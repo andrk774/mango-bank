@@ -1,0 +1,13 @@
+# Optional link to Mango Travel. Only attach trusted containers to this network.
+services:
+  web:
+    networks:
+      default: {}
+      compare:
+        aliases: [mango-bank]
+    environment:
+      MANGO_COMPARE_TOKEN: "${MANGO_COMPARE_TOKEN:?Set a dedicated Compare token}"
+networks:
+  compare:
+    external: true
+    name: mango-compare

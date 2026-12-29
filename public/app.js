@@ -55,6 +55,7 @@ const types = {
   Зарплата: "Banknote",
 };
 const routes = {
+  compare: ["Mango Compare", "ArrowRightLeft"],
   home: ["Обзор", "LayoutDashboard"],
   payments: ["Платежи", "Wallet"],
   send: ["Переводы", "ArrowRightLeft"],
@@ -420,7 +421,7 @@ function finance() {
  <div class="grid"><section class="panel recent">
  ${title("Личные операции", btn("add", "Добавить", "Plus", "primary"))}
  <div class="actions csv">${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
- <div class="actions">${btn("report", "Отчёт и прогноз", "ChartPie", "link")}${btn("family", "Семейный журнал", "Users", "link")}${btn("calendar", "Подписки", "CalendarDays", "link")}</div>${transactions(data.entries, true)}${t.count > 500 ? "<p>Показано 500 операций. Весь месяц доступен в CSV.</p>" : ""}</section>
+ <div class="actions">${btn("compare", "Mango Compare", "ArrowRightLeft", "link") + btn("report", "Отчёт и прогноз", "ChartPie", "link")}${btn("family", "Семейный журнал", "Users", "link")}${btn("calendar", "Подписки", "CalendarDays", "link")}</div>${transactions(data.entries, true)}${t.count > 500 ? "<p>Показано 500 операций. Весь месяц доступен в CSV.</p>" : ""}</section>
  <div class="stack"><section class="panel">${title("Бюджеты", btn("budgetEdit", "Лимит", "Plus", "link"))}${budgets()}</section>
  <section class="panel summary">${title("По категориям")}${chart(data.personal)}</section></div></div>`;
 }
@@ -443,7 +444,7 @@ function render(to = "") {
   if (view === "bills" && !u.merchant) view = "home";
   const activeTab = view === "send" ? "payments" : view;
   const menu = Object.entries(routes)
-    .filter(([k]) => k !== "send" && (k !== "bills" || u.merchant))
+    .filter(([k]) => k !== "compare" && k !== "send" && (k !== "bills" || u.merchant))
     .map(([k, [title, ico]]) =>
       btn(k, title, ico, activeTab === k ? "active" : ""),
     )
@@ -455,11 +456,15 @@ function render(to = "") {
   app.innerHTML = `<header><div class="bar">${logo}<nav>${menu}</nav><div class="profile">${btn("desk", "Сервисы", "Settings", "desklink")}<span class="avatar">${initials(u.label)}</span><b>${esc(u.label.split(" ")[0])}</b>${mini("logout", "Выйти", "LogOut")}</div></div></header>
  <main><div class="line pageTitle"><div class="actions"><h1>${view === "desk" ? "Сервисы" : view === "budget" ? "Личные финансы" : routes[view][0]}</h1>
  ${["home", "send", "payments"].includes(view) ? '<span class="pill demo">Демо-режим</span>' : ""}</div>
- ${view === "payments" ? payScanButton() : !["bills", "desk"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
- ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
+ ${view === "payments" ? payScanButton() : !["bills", "desk", "compare"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
+ ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${view === "compare" ? '<div id="mango-compare"></div>' : view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
  <footer>${icon("ShieldCheck", 16)} Mango Bank · Учебные счета и личный учёт. Сервис не является банком.</footer></main>`;
   $("nav .active")?.setAttribute("aria-current", "page");
-  if (view === "home") bankCard.attachTilt($(".hero .plastic"));
+  if (view === "home") {
+    bankCard.attachTilt($(".hero .plastic"));
+    if (data.compare_home) compareHome($("main .quick"));
+  }
+  if (view === "compare") comparePage($("#mango-compare"), to).catch(fail);
   if (view === "send") prepareTransfer($("#transfer"));
   if (view === "payments") setupPayments();
   if (view === "desk" && deskTab === "workplace") openWork(workSection, to);
@@ -797,7 +802,7 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (e.target.closest("#work-content")) return;
+  if (e.target.closest("#work-content, #mango-compare")) return;
   const f = e.target,
     button = f.querySelector("button:not([type=button])");
   if (!button || button.disabled) return;
@@ -836,6 +841,15 @@ document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible" || !data) return;
   const open = modal.open && modal.querySelector("[data-order]")?.dataset.order;
   if (modal.open && !open) return;
+  if (view === "compare") {
+    try {
+      await api("compare");
+    } catch (err) {
+      if (err.status === 409) location.reload();
+      else fail(err);
+    }
+    return;
+  }
   try {
     await load("", true);
     if (open && modal.open) {

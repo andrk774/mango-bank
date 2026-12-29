@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import Field
 
 import analytics_local as stats
+import compare
 import handbook
 import insights
 import personal
@@ -167,7 +168,34 @@ def ask(req: Request, d: Question):
         return answer(c, n, d, personal.today(), req)
 
 
-def answer(c, n, d, now, req):
+def tariff_answer(q):
+    match = re.fullmatch(
+        r"(?:сравни )?(кредит|вклад|эквайринг) ([1-9][0-9]{3,7}|[1-9][0-9]{0,2}(?: [0-9]{3}){1,2})"
+        r"(?: руб(?:лей|ля|ль)?| ₽)? на ([1-9][0-9]?) (?:мес|месяц|месяца|месяцев)",
+        q,
+    )
+    if not match:
+        return None
+    amount = int(match[2].replace(" ", "")) * 100
+    months = int(match[3])
+    if not 100_000 <= amount <= 1_000_000_000 or months > 60:
+        return UNKNOWN
+    product = {"кредит": "loan", "вклад": "deposit", "эквайринг": "business"}[match[1]]
+    winner = compare.calculate(product, amount, months)[0]
+    return {
+        "kind": "quote",
+        "product": product,
+        "amount": amount,
+        "months": months,
+        "tariff": compare.TARIFF,
+        "title": winner["title"],
+        "rate": winner["rate_bps"],
+        "fixed": winner["fixed"],
+        "total": winner["without"],
+    }
+
+
+def answer(c, n, d, now, req, *, with_quotes=True):
     """Run the same interpreter against either an owner's journal or an isolated fixture."""
     mode = d.mode
     q = insights.normalize(d.q).strip("?!., ")
@@ -178,6 +206,8 @@ def answer(c, n, d, now, req):
     if mode == "auto":
         if STOP.search(q):
             return UNKNOWN
+        if with_quotes and (estimate := tariff_answer(q)):
+            return estimate
         if re.fullmatch(
             r"(?:какой |покажи )?прогноз(?: трат| расходов)?(?: на (?:этот )?месяц)?|сколько я потрачу до конца месяца",
             q,

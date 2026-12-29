@@ -441,11 +441,13 @@ def health(c):
 
 
 def tick():
+    import compare_ops
     from connectors import dispatch
     from services import maintenance
 
     with s.db(True) as c:
         maintenance(c)
+        compare_ops.maintenance(c)
         dispatch(c)
         health(c)
         jobs = rows(

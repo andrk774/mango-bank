@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - run: python -m pip install PyYAML==6.0.3
+      - name: Check test permissions and isolation
+        run: python tests/ci_policy.py
       - run: python -m pip install -r requirements-test.txt
       - run: python -m pip check
       - name: Record release inventory and previous API contract
@@ -61,11 +64,31 @@ jobs:
           python tests/entry_replay_browser.py
           python tests/practice_quality_browser.py
           python tests/operational_assurance_browser.py
+          python tests/compare_browser.py
+          python tests/compare_ops_browser.py
+          python tests/compare_control_browser.py
           node tests/import_check.cjs
         env:
           BANK_CHROMIUM: ""
       - name: Exercise local recovery, data quality and contention fixtures
         run: python scripts/operational_drill.py --output artifacts/operational-drill.json
+      - name: Retain verification evidence for this source SHA
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mango-bank-verify-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: false
+  image:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - run: docker compose config --quiet && docker compose build web
       - name: Exercise banking operations offline in a disposable container
         run: |
@@ -82,15 +105,6 @@ jobs:
           jq -e '.status == "ok"' "$RUNNER_TEMP/health.json"
       - if: always()
         run: docker compose down
-      - name: Retain verification evidence for this source SHA
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: mango-bank-verify-${{ github.sha }}-${{ github.run_attempt }}
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 14
-          include-hidden-files: false
   advisories:
     runs-on: ubuntu-latest
     timeout-minutes: 10

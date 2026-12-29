@@ -13,6 +13,8 @@ services:
     restart: unless-stopped
     environment:
       BANK_HTTPS: "${BANK_HTTPS:-0}"
+      BANK_STAFF_NETWORKS: "${BANK_STAFF_NETWORKS:-}"
+      MANGO_COMPARE_TOKEN: "${MANGO_COMPARE_TOKEN:-}"
       MANGO_ISSUER: "${MANGO_ISSUER:-}"
       MANGO_CLIENT_ID: "${MANGO_CLIENT_ID:-mango-bank}"
       MANGO_CLIENT_SECRET: "${MANGO_CLIENT_SECRET:-}"

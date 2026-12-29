@@ -36,6 +36,7 @@ function quickBar() {
     pins
       .map((k) => btn("tool", tools[k][0], tools[k][1], "shortcut", k))
       .join("") +
+    btn("compare", "Mango Compare", "ArrowRightLeft", "shortcut mc-shortcut") +
     btn("assistant", "Mango AI", "Sun", "ai-shortcut") +
     btn("allTools", "Все действия", "LayoutDashboard", "link") +
     (data.family_invites

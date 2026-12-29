@@ -1,0 +1,125 @@
+.mco,
+.mco * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mco {
+  display: grid;
+  gap: 18px;
+}
+.mco h3,
+.mco h2 {
+  margin: 0;
+}
+.mco h3 {
+  font-size: 17px;
+}
+.mco p {
+  font-size: 14px;
+  color: #465974;
+  margin: 5px 0;
+}
+.mco small {
+  color: #53657c;
+}
+.mco-grid,
+.mco-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.mco-card {
+  border: 1px solid #dfe6f2;
+  background: #fff;
+  border-radius: 20px;
+  padding: clamp(14px, 2vw, 22px);
+}
+.mco-card .mco-row {
+  margin: 0 0 10px;
+}
+.mco-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mco-signal {
+  border-top: 1px solid var(--line);
+  padding: 9px 0 0;
+  font-size: 13px;
+}
+.mco .mco-error {
+  background: #ffebe8;
+  color: #922739;
+  padding: 10px;
+  border-radius: 10px;
+}
+.mco-tag {
+  font-size: 12px;
+  font-weight: 800;
+  background: #eaf0ff;
+  color: #3152a3;
+  padding: 5px 9px;
+  border-radius: 9px;
+}
+.mco-ok {
+  background: #d9f6ec;
+  color: #146c59;
+}
+.mco form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+.mco form .mco-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 550;
+  font-size: 13px;
+}
+.mco form .mco-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.mco details {
+  background: #f3f6fe;
+  padding: 14px;
+  border-radius: 14px;
+}
+.mco summary {
+  cursor: pointer;
+  color: #2a489e;
+  font-weight: 750;
+  padding: 4px 0;
+}
+.mco-card details {
+  margin-top: 12px;
+  padding: 8px 12px;
+}
+.mco-card details summary {
+  font-size: 13px;
+}
+.mco-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.mco-metrics > div {
+  background: #f3f6fb;
+  padding: 13px 12px;
+  border-radius: 14px;
+}
+.mco-metrics b {
+  display: block;
+  color: #192e5e;
+  font-size: 16px;
+  margin-top: 5px;
+}

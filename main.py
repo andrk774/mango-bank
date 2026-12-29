@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import assistant
 import business
+import compare
+import compare_control
+import compare_ops
 import connectors
 import controls as ctl
 import family
@@ -61,6 +64,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 for routes in (
+    compare.router,
     identity.router,
     ctl.router,
     settlement.router,
@@ -84,6 +88,10 @@ for routes in (
     workcases.router,
 ):
     app.include_router(routes)
+app.include_router(compare_ops.router, dependencies=[Depends(compare.staff_network)])
+app.include_router(
+    compare_control.router, dependencies=[Depends(compare.staff_network)]
+)
 app.mount("/static", StaticFiles(directory=BASE / "public"), name="assets")
 
 
@@ -159,6 +167,7 @@ class Login(Input):
 @app.post("/api/login")
 def login(req: Request, d: Login, res: Response):
     raw = s.login(d.name.lower().strip(), d.password, req.client.host)
+    compare_ops.remember_login(req, res, raw)
     s.cookie(res, raw)
     return {"ok": True}
 
@@ -260,6 +269,11 @@ def state(req: Request, month: str = ""):
             ],
             rights=sorted(caps),
             roles=ctl.roles(c, n),
+            compare_home=bool(
+                c.execute(
+                    "SELECT 1 FROM compare_prefs WHERE owner=? AND channel='home'", (n,)
+                ).fetchone()
+            ),
             preferences=ctl.preference(c, n),
             notices=rows(
                 c,
@@ -407,6 +421,7 @@ def transfer(req: Request, d: Transfer):
             )
         pid = planning.hold(c, n, d, decision["warning"], decision["ready"])
         if pid:
+            compare_ops.correlate(c, req, n, at)
             return {"hold": pid}
         return complete_transfer(c, n, d, target, helper, at)
 

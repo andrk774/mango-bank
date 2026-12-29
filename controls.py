@@ -91,6 +91,9 @@ def apply_schema(c, script):
 
 
 def migrate(c):
+    import compare
+    import compare_control
+    import compare_ops
     import entry_replay
     import operational_assurance
     import planning_lab
@@ -120,6 +123,9 @@ def migrate(c):
             validation_lab.SCHEMA,
             entry_replay.SCHEMA,
             operational_assurance.SCHEMA,
+            compare.SCHEMA,
+            compare_ops.SCHEMA,
+            compare_control.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.
@@ -180,6 +186,12 @@ def change(c, n, role, scope="", grant=True, actor=None):
                 (n,),
             )
             c.execute("DELETE FROM approvals WHERE owner=?", (n,))
+            # Regranting shop access must not silently restore campaign permissions.
+            c.execute("DELETE FROM mc_partners WHERE merchant=?", (n,))
+            c.execute(
+                "UPDATE mc_campaigns SET stopped=? WHERE merchant=? AND stopped IS NULL",
+                (s.now(), n),
+            )
     else:
         if role in RIGHTS:
             if grant and (
@@ -260,6 +272,10 @@ def change(c, n, role, scope="", grant=True, actor=None):
                 )
             if role == "manager":
                 c.execute("UPDATE leads SET manager=NULL WHERE manager=?", (n,))
+                c.execute(
+                    "UPDATE mc_campaigns SET stopped=? WHERE manager=? AND stopped IS NULL",
+                    (s.now(), n),
+                )
     c.execute("DELETE FROM sessions WHERE name=?", (n,))
     event(
         c,

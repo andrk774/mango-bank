@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def server(seed="demo"):
+def server(seed="demo", *, grants=()):
     with tempfile.TemporaryDirectory() as tmp:
         env = {"BANK_HOME": tmp, "PAYMENT_MODE": "offline", "PATH": os.environ["PATH"]}
         for name in ("PYTHONPATH", "PYTHONUTF8"):
@@ -37,6 +37,10 @@ def server(seed="demo"):
                 [*cmd, "manage.py", seed], cwd=ROOT, env=env, text=True
             ).splitlines()
         )
+        for user, role in grants:
+            subprocess.check_call(
+                [*cmd, "manage.py", "grant", user, role], cwd=ROOT, env=env
+            )
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]

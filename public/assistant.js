@@ -6,7 +6,7 @@ function openAssistant() {
     `<div class="ai-shell"><div class="ai-banner">
   <div class="ai-eyebrow">${icon("LockKeyhole", 15)} Локальный помощник</div>
   <h3>Что хотите узнать?</h3>
-  <p>Считаю по личному журналу, ищу по справке. Вопросы остаются на вашем сервере.</p></div>
+  <p>Сравниваю учебные тарифы, считаю по журналу, ищу по справке. Вопросы остаются на вашем сервере.</p></div>
   <div class="ai-ask"><label for="ai-q">Вопрос</label><div>
   <input id="ai-q" name="question" required maxlength="240" autocomplete="off" spellcheck="false" placeholder="Расходы за неделю">
   <button type="submit" class="primary" aria-label="Спросить">${icon("Send")}</button></div></div>
@@ -25,6 +25,7 @@ function openAssistant() {
       "Мои доходы и расходы",
       "Как пригласить в семейный журнал?",
       "Как считается сумма после частичного возврата?",
+      "Сравни кредит 300 000 на 12 месяцев",
     ]
       .map((q) => btn("aiExample", q, "ArrowUpRight", "ai-example", q))
       .join("") +
@@ -228,6 +229,27 @@ function aiChanges(x) {
 }
 function aiRender(x) {
   switch (x.kind) {
+    case "quote": {
+      const name = {
+        loan: "К возврату без страховки",
+        deposit: "Сумма вклада с процентами до налога",
+        business: "Затраты на эквайринг за срок",
+      }[x.product];
+      const rate = (x.rate / 100).toLocaleString("ru-RU") + "%";
+      return (
+        aiMoney(
+          name,
+          x.total,
+          x.title +
+            " · " +
+            (x.product === "business"
+              ? rate + " с оборота и " + rub(x.fixed) + "/мес."
+              : rate + " годовых"),
+        ) +
+        `<p>${x.product === "business" ? "Месячный оборот" : "Сумма"} ${rub(x.amount)} · ${x.months} мес.</p>
+        <small>Лучший итог среди трёх учебных предложений Mango Compare · ${esc(x.tariff)}. Для сравнения укажите кредит, вклад или эквайринг, сумму целыми рублями и срок в месяцах.</small>`
+      );
+    }
     case "summary": {
       const label = {
         income: "Доходы",

@@ -14,6 +14,47 @@ import store as s
 
 
 class Contract(unittest.TestCase):
+    def test_compare_keeps_existing_request_types_stable(self):
+        paths = api_contract.build()["paths"]
+        for path, model in {
+            "/api/plans": "Plan",
+            "/api/select": "Selection",
+            "/api/subscriptions/suggestions/{fingerprint}": "Choice",
+        }.items():
+            with self.subTest(path=path):
+                body = paths[path]["post"]["requestBody"]["content"]["application/json"]
+                self.assertEqual(
+                    body["schema"]["$ref"], "#/components/schemas/" + model
+                )
+
+    def test_compare_session_and_travel_contracts(self):
+        contract = api_contract.build()
+        paths = contract["paths"]
+        schemes = contract["components"]["securitySchemes"]
+        self.assertEqual(schemes["TravelBearer"], {"type": "http", "scheme": "bearer"})
+        for endpoint, status in [("quote", "429"), ("check", "409")]:
+            with self.subTest(endpoint=endpoint):
+                operation = paths["/api/compare/travel/" + endpoint]["post"]
+                self.assertEqual(operation["security"], [{"TravelBearer": []}])
+                self.assertIn("целые рубли", operation["x-money-units"])
+                headers = {p["name"] for p in operation["parameters"] if p["required"]}
+                self.assertIn("X-Mango", headers)
+                codes = operation["responses"].keys()
+                self.assertTrue({"401", "403", "503", status} <= codes)
+                self.assertNotIn("428", codes)
+        start = paths["/api/compare/start"]["post"]
+        self.assertEqual(start["security"], paths["/api/state"]["get"]["security"])
+        self.assertEqual(start["x-idempotency"]["field"], "event")
+        self.assertIn("429", start["responses"])
+        for path, role in [
+            ("ops/pulse", "ops"),
+            ("metrics", "manager"),
+            ("control", "manager"),
+        ]:
+            auth = paths["/api/compare/" + path]["get"]["x-authentication"]
+            self.assertIn("BANK_STAFF_NETWORKS", auth)
+            self.assertIn(role, auth)
+
     def test_non_session_routes_match_their_actual_authentication(self):
         contract = api_contract.build()
         for path, operations in contract["paths"].items():

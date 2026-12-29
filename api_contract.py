@@ -18,6 +18,10 @@ PUBLIC = {
     "/auth/callback",
 }
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
+TRAVEL_ERRORS = {
+    "/api/compare/travel/quote": {"429": "Достигнут лимит активных расчётов."},
+    "/api/compare/travel/check": {"409": "Срок расчёта истёк или условия изменились."},
+}
 ERRORS = {
     "400": "Некорректный формат или недопустимое значение.",
     "401": "Вход отсутствует или сессия истекла.",
@@ -30,6 +34,23 @@ ERRORS = {
     "429": "Превышена допустимая частота запросов.",
     "503": "Интеграция или рабочий процесс недоступны.",
 }
+
+
+def session_scope(path):
+    cookie = "deployment-specific session cookie plus server-side role/object scope"
+    staff = "/api/compare/"
+    if not path.startswith(staff):
+        return cookie
+    route = path.removeprefix(staff)
+    if route == "ops/pulse":
+        role = "ops"
+    elif route == "ops":
+        role = "manager, ops or merchant with role-filtered data"
+    elif route in {"metrics", "control"} or route.startswith(("ops/", "control/")):
+        role = "manager"
+    else:
+        return cookie
+    return f"{cookie}, {role}, BANK_STAFF_NETWORKS when configured"
 
 
 def build():
@@ -61,6 +82,7 @@ def build():
         "BrowserSession": {"type": "apiKey", "in": "cookie", "name": "__Host-mgb"},
         "LocalBrowserSession": {"type": "apiKey", "in": "cookie", "name": "mgb_local"},
         "PartnerBearer": {"type": "http", "scheme": "bearer"},
+        "TravelBearer": {"type": "http", "scheme": "bearer"},
     }
     for path, operations in schema["paths"].items():
         for method, operation in operations.items():
@@ -68,9 +90,18 @@ def build():
                 continue
             webhook = path.startswith("/hooks/")
             partner = path.startswith("/api/partner/")
+            travel = path in TRAVEL_ERRORS
             receipt = path == "/api/receipt"
             anonymous = path in PUBLIC or webhook or receipt
-            if partner:
+            if travel:
+                operation["security"] = [{"TravelBearer": []}]
+                operation["x-authentication"] = (
+                    "server-to-server Bearer using MANGO_COMPARE_TOKEN and X-Mango: 1, no browser session"
+                )
+                operation["x-money-units"] = (
+                    "price, coverage, deductible — целые рубли RUB."
+                )
+            elif partner:
                 operation["security"] = [{"PartnerBearer": []}]
                 operation["x-authentication"] = (
                     "configured partner Bearer, HTTPS and server-side owner/partner scope; no browser session"
@@ -89,14 +120,12 @@ def build():
                     {"BrowserSession": []},
                     {"LocalBrowserSession": []},
                 ]
-                operation["x-authentication"] = (
-                    "deployment-specific session cookie plus server-side role/object scope"
-                )
+                operation["x-authentication"] = session_scope(path)
             operation.setdefault("responses", {})
             error_codes = (
                 ["400", "422"] if anonymous else ["400", "403", "404", "409", "422"]
             )
-            if not anonymous and not partner:
+            if not anonymous and not partner and not travel:
                 error_codes += ["401", "428"]
             if partner:
                 error_codes += ["503"]
@@ -104,6 +133,8 @@ def build():
                 error_codes += ["404"]
             if path == "/api/login":
                 error_codes += ["401", "429"]
+            if path == "/api/compare/start":
+                error_codes += ["429"]
             if path.startswith("/auth/"):
                 error_codes += ["429", "503"]
             if path == "/health/worker":
@@ -120,10 +151,19 @@ def build():
                             "description": "Защита запросов браузерного клиента; не замена сессии.",
                         }
                     )
-            for status in error_codes:
+            errors = {status: ERRORS[status] for status in error_codes}
+            if travel:
+                errors = {
+                    "401": "Требуется корректный серверный токен Mango Travel.",
+                    "403": ERRORS["403"],
+                    "413": ERRORS["413"],
+                    "422": ERRORS["422"],
+                    "503": "Серверный токен Mango Travel не настроен.",
+                    **TRAVEL_ERRORS[path],
+                }
+            for status, description in errors.items():
                 operation["responses"][status] = {
-                    "description": ERRORS[status]
-                    + " Применимость зависит от операции.",
+                    "description": description + " Применимость зависит от операции.",
                     "content": {
                         "application/json": {
                             "schema": {
@@ -135,6 +175,12 @@ def build():
                     },
                 }
     rules = {
+        "/api/compare/start": {
+            "field": "event",
+            "scope": "authenticated owner + comparison event",
+            "rule": "Same event and normalized inputs return the existing comparison. Changed inputs conflict.",
+            "retention": "for the lifetime of the comparison row, including after the offers expire",
+        },
         "/api/entries": {
             "scope": "authenticated personal owner + entry create",
             "rule": "Same key and normalized day/title/category/amount returns the original id. Changed payload conflicts. A deleted entry replays its original id with deleted=true and is never recreated; edits do not rewrite the create receipt.",

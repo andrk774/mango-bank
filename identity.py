@@ -11,6 +11,7 @@ import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+import compare_ops
 import store as m
 
 router = APIRouter()
@@ -185,5 +186,6 @@ def callback(request: Request, state: str = "", code: str = ""):
             )
     r = RedirectResponse("/", 303)
     r.delete_cookie(COOKIE, secure=True)
+    compare_ops.remember_login(request, r, raw)
     m.cookie(r, raw)
     return r
