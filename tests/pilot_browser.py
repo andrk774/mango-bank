@@ -37,6 +37,26 @@ def read_page(page, labels):
         assert label in spoken, (label, spoken[:450])
 
 
+def save_guard_settings_with_delayed_refresh(page, draft):
+    """Saving controls must preserve the transfer draft through a slow refresh."""
+    held = []
+    page.route("**/api/state?*", lambda route: held.append(route), times=1)
+    with page.expect_request("**/api/state?*"):
+        page.click("dialog button[type=submit]")
+    try:
+        expect(page.locator("dialog[open] #dialog-title")).to_have_text(
+            "Антифрод · демо-переводы"
+        )
+        expect(page.locator("dialog button[type=submit]")).to_be_disabled()
+        assert len(held) == 1
+    finally:
+        for route in held:
+            route.continue_()
+    expect(page.locator("dialog")).not_to_be_visible()
+    for name, value in draft.items():
+        expect(page.locator(f'#transfer [name="{name}"]')).to_have_value(value)
+
+
 def exercise(page, act, fill, submit, done, fit, resize, shot):
     def dialog(text):
         page.wait_for_selector("dialog:has-text('" + text + "')")
@@ -402,15 +422,32 @@ def preview041(page, base, users, act, fill, submit, resize, shot):
         read_page(page, ["Общий остаток", "Отозвать доступ", "Общие операции"])
         check_layout()
         shot("family")
+        family_id, invitation_id = (
+            page.locator("[data-act=familyRevoke]")
+            .last.get_attribute("data-id")
+            .split("/")
+        )
         act("familyRevoke")
-        submit()
-        page.wait_for_selector("[data-act=familyRevoke]", state="detached")
+        # The revoke button already disappears when the confirmation opens.
+        # Wait for the committed request, not that earlier DOM transition.
+        with page.expect_response(
+            lambda response: (
+                response.request.method == "POST"
+                and response.url
+                == f"{base}/api/families/{family_id}/remove/{invitation_id}"
+            )
+        ) as revoked:
+            submit()
+        assert revoked.value.ok
+        expect(page.locator("dialog #dialog-title")).to_have_text("Наш дом")
+        expect(page.locator("[data-act=familyRevoke]")).to_have_count(0)
+        assert member.request.get(f"{base}/api/families/{family_id}").status == 404
         member.reload()
         member.wait_for_selector(".hero")
         member.click("[data-act=allTools]")
         member.click("dialog [data-act=tool][data-id=family]")
         member.wait_for_selector("[data-act=familyNew]")
-        assert "Наш дом" not in member.locator("dialog").inner_text()
+        expect(member.locator("dialog")).not_to_contain_text("Наш дом")
     finally:
         member.close()
     act("close")

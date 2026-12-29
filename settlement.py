@@ -1,6 +1,7 @@
 """Read-only gateway polling. Neither a redirect nor a register changes payment state."""
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -398,6 +399,14 @@ def verify(bid, req=None, remote=""):
             checked=?,failures=CASE WHEN ? THEN failures+1 ELSE 0 END WHERE bill=?""",
             (due, attempt + 1, s.now(), int(bool(failure)), bid),
         )
+        if not failure:
+            log(c, b, "check.confirmed", actor)
+        if (
+            due is None
+            and attempt >= len(RETRIES)
+            and (failure or status not in pay.FINAL)
+        ):
+            log(c, b, "check.exhausted", actor)
     if failure and req:
         s.error(
             "Ответ не подтверждён. Проверьте заказ у провайдера.",
@@ -451,12 +460,23 @@ def tick():
         if jobs:
             health(c)
         c.execute("INSERT OR REPLACE INTO heartbeat VALUES(1,?)", (s.now(),))
+        from operational_assurance import monitor_worker
+
+        monitor_worker(c)
 
 
 async def worker():
     while True:
         try:
-            await asyncio.to_thread(tick)
+            # Cancellation cannot stop a Python thread. Finish its bounded tick
+            # before lifespan shutdown returns, preserving the claim/commit pair.
+            running = asyncio.create_task(asyncio.to_thread(tick))
+            try:
+                await asyncio.shield(running)
+            except asyncio.CancelledError:
+                with contextlib.suppress(Exception):
+                    await running
+                raise
         except Exception as exc:
             # Keep the worker alive without exposing gateway responses in the log.
             # Preserve the call stack, but discard the original message and chain.

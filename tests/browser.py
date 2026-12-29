@@ -80,7 +80,16 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.locator(f'input[name="{name}"]:visible').last.fill(value)
 
             def submit():
-                page.click("dialog button[type=submit]")
+                # A handler can close its dialog before refreshing the page.
+                # Keep the submitted button handle: the shared submit handler
+                # reenables it in finally after its asynchronous work completes,
+                # even if rendering has already detached it from the document.
+                button = page.locator("dialog button[type=submit]").element_handle()
+                try:
+                    button.click()
+                    page.wait_for_function("button => !button.disabled", arg=button)
+                finally:
+                    button.dispose()
 
             def done():
                 page.wait_for_selector("dialog", state="hidden")
@@ -122,14 +131,22 @@ with tempfile.TemporaryDirectory() as tmp:
                 done()
                 page.click('nav [data-act="payments"]')
                 page.click('.pay-rail [data-act="send"]')
+                transfer_draft = {
+                    "recipient": "anna",
+                    "amount": "105,45",
+                    "note": "Черновик до настройки лимитов",
+                }
+                for name, value in transfer_draft.items():
+                    fill(name, value)
                 act("guardSettings")
                 fill("daily", "900")
                 fill("minute", "700")
                 page.select_option('dialog select[name="only"]', "yes")
                 page.fill('dialog textarea[name="allowed"]', "anna")
                 shot("guard")
-                submit()
-                done()
+                pilot_browser.save_guard_settings_with_delayed_refresh(
+                    page, transfer_draft
+                )
                 act("guardSettings")
                 assert page.input_value('dialog input[name="daily"]') == "900.00"
                 assert page.input_value('dialog textarea[name="allowed"]') == "anna"
