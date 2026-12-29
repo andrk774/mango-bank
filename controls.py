@@ -16,7 +16,7 @@ from schema3 import SCHEMA as EXTRA
 
 router = APIRouter()
 
-VERSION = 8
+VERSION = 9
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grants(name TEXT REFERENCES profiles,role TEXT,scope TEXT,PRIMARY KEY(name,role,scope));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,event TEXT,ref TEXT,environment TEXT);
@@ -65,10 +65,13 @@ def rows(c, sql, *args):
 
 
 def event(c, actor, action, ref="", mode="local"):
-    c.execute(
+    cursor = c.execute(
         "INSERT INTO audit(at,actor,event,ref,environment) VALUES(?,?,?,?,?)",
         (s.now(), actor, action, str(ref), mode),
     )
+    import operational_assurance
+
+    operational_assurance.link_event(c, cursor.lastrowid, ref)
 
 
 def apply_schema(c, script):
@@ -88,6 +91,8 @@ def apply_schema(c, script):
 
 
 def migrate(c):
+    import entry_replay
+    import operational_assurance
     import planning_lab
     import shiftbook
     import transfer_schedules
@@ -113,6 +118,8 @@ def migrate(c):
             shiftbook.SCHEMA,
             workcases.SCHEMA,
             validation_lab.SCHEMA,
+            entry_replay.SCHEMA,
+            operational_assurance.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.

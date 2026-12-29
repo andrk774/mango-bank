@@ -111,6 +111,7 @@ async function guardSettings() {
       choose("approvals", "Второе подтверждение"),
     "Сохранить защиту",
     async (d) => {
+      const form = $("#action");
       const split = (v) => v.split(/[\s,;]+/).filter(Boolean);
       const number = (v) => (v.trim() ? money(v, 1_000_000_000) : 0);
       await api("transfer-controls", {
@@ -123,7 +124,11 @@ async function guardSettings() {
         allowed: split(d.allowed),
         blocked: split(d.blocked),
       });
-      await changed("Настройки демо-переводов сохранены");
+      // Keep the dialog while refreshing, and preserve a draft entered before
+      // opening it (or after the user closes it during a slow response).
+      await load("", true);
+      if (form.isConnected && modal.open) close();
+      message("Настройки демо-переводов сохранены");
     },
   );
 }

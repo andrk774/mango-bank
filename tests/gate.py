@@ -20,6 +20,7 @@ def run():
             "PAYMENT_MODE": "offline",
             "PATH": os.environ["PATH"],
             "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
         }
         if os.name == "nt":
             env["SystemRoot"] = os.environ["SystemRoot"]
@@ -30,6 +31,7 @@ def run():
                 cwd=ROOT,
                 env=env,
                 text=True,
+                encoding="utf-8",
                 check=True,
                 capture_output=out,
             )

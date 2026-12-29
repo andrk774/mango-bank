@@ -623,6 +623,7 @@ async function act(a, id, button) {
   }
   if (a === "history") return historyDialog();
   if (a === "add") {
+    let draft;
     return dialog(
       "Личная операция",
       '<label>Вид операции<select name="sign"><option value="-1">Расход</option><option value="1">Доход</option></select></label>' +
@@ -636,17 +637,18 @@ async function act(a, id, button) {
           "day",
           'type="date" required',
           month === data.today.slice(0, 7) ? data.today : month + "-01",
-        ),
+        ) + '<small class="pay-progress" role="status"></small>',
       "Сохранить",
       async (d) => {
-        await api("entries", {
+        const values = {
           day: d.day,
-          title: d.title,
-          category: d.category,
+          title: d.title.trim(),
+          category: d.category.trim(),
           amount: money(d.amount, 1000000000) * Number(d.sign),
-        });
-        month = d.day.slice(0, 7);
-        await changed("Запись сохранена");
+        };
+        if (!draft || Object.keys(values).some(name => draft[name] !== values[name]))
+          draft = { ...values, key: key() };
+        await payRecord(draft, true);
       },
     );
   }

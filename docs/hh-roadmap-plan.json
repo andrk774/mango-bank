@@ -1,0 +1,3591 @@
+{
+  "schema_version": "2.0",
+  "status": "reviewed_roadmap_not_implementation_authorization",
+  "created_date": "2026-12-29",
+  "repository": "https://github.com/andrk774/mango-bank",
+  "default_branch": "main",
+  "commit_sha": "6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5",
+  "inputs": [
+    "reports/repository-review.md",
+    "reports/repository-evidence.json",
+    "reports/specialist-findings.md",
+    "sources/specialist-vacancies.json",
+    "reports/local-bank-corpus.md",
+    "reports/local-bank-corpus.json",
+    "reports/current-product-findings.md",
+    "sources/current-product-vacancies.json",
+    "reports/current-specialist-findings.md",
+    "sources/current-specialist-vacancies.json"
+  ],
+  "scope": {
+    "implementation_changed": false,
+    "repository_mutated": false,
+    "requirements_basis": "Read descriptions only: full_read, full-description-read or assistant-semantic-review. Source requirements and proposed adaptation are separately labelled; catalog/search-only cards are excluded.",
+    "sources_unique": 61,
+    "source_classes": {
+      "bank brand": 49,
+      "bank-tech affiliate": 1,
+      "fintech/nonbank": 10,
+      "nonbank bank-project vendor": 1
+    },
+    "source_status_caveat": "Новые источники полностью прочитаны 29.12.2026, отметки архива не наблюдались; доступность отклика не проверена. Архивные ранние источники — исторический материал; local_snapshot_not_rechecked не подтверждает актуальность.",
+    "priority_meaning": {
+      "P1": "Первый этап улучшения надёжности и доказательств; не автоматически дефект или аварийный блокер.",
+      "P2": "После основы: эксплуатация, качество и продуктовые расширения.",
+      "P3": "Условная архитектурная гипотеза только при выбранной цели core banking."
+    },
+    "legal_boundary": "Классификация банков дана по прочитанным работодателям/брендам. Лицензии, санкционные ограничения, версии нормативов и юридическая применимость отдельно не проверялись. Дорожная карта не является юридическим советом.",
+    "architecture_boundary": "Нет обязательства внедрять PostgreSQL, Kafka, Kubernetes или генеративную LLM. Изменение стека зависит от измерений, контрактов и цели продукта.",
+    "evidence_boundary": "Исходники закреплены за SHA. CI success для этого SHA подтверждён, production/реальные провайдеры/физические устройства не подтверждены. Все критерии ниже описывают будущую приёмку.",
+    "current_sources": 35,
+    "archived_sources": 7,
+    "product_hypotheses": "Six optional product hypotheses complement the same 17 engineering tasks; they are not confirmed defects or additional commitments."
+  },
+  "items": [
+    {
+      "id": "R01",
+      "priority": "P1",
+      "title": "Свести документацию и доказательства релиза к одному состоянию",
+      "gap_type": "observed_documentation_mismatch",
+      "existing": "Ветка main и текущий CI уже проверяемы по SHA; в коде схема 8 и рабочий pipeline Ruff → unit → browser → Docker. README содержит сведения из нескольких релизов.",
+      "missing": "README одновременно упоминает схему 8 и сохранение схемы 5; CI указан как непроверенный. Единого отчёта релиза с границами проверки не установлено.",
+      "change": "Добавить таблицу возможностей и проверок для каждого релиза, согласовать схему/инструкцию обновления и ссылку на run. Отмечать отдельно unit, browser-emulation, provider sandbox, real device и production.",
+      "acceptance": [
+        "Номер схемы в текущей инструкции совпадает с controls.VERSION; исторические разделы явно помечены.",
+        "Для выбранного SHA показаны URL CI, дата и результаты этапов, без переноса старых результатов на новый код.",
+        "Непроверенные устройства, провайдеры и рабочие серверы не помечены как проверенные."
+      ],
+      "dependencies": [],
+      "code": [
+        {
+          "path": "README.md",
+          "start_line": 50,
+          "end_line": 60,
+          "symbol": "upgrade notes",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/README.md#L50-L60"
+        },
+        {
+          "path": "README.md",
+          "start_line": 181,
+          "end_line": 181,
+          "symbol": "test boundary",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/README.md#L181"
+        },
+        {
+          "path": "controls.py",
+          "start_line": 19,
+          "end_line": 19,
+          "symbol": "VERSION",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L19"
+        },
+        {
+          "path": ".github/workflows/mango-bank.yml",
+          "start_line": 20,
+          "end_line": 56,
+          "symbol": "verification pipeline",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/.github/workflows/mango-bank.yml#L20-L56"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141120382",
+          "url": "https://hh.ru/vacancy/141120382",
+          "title": "DevOps-инженер",
+          "employer": "Держава, АКБ",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Автоматизация CI/CD, сопровождение аутентификации, стабильность и наблюдаемый выпуск версии.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140300454",
+          "url": "https://hh.ru/vacancy/140300454",
+          "title": "Архитектор решений/Solution Archtect (РСХБ-Интех)",
+          "employer": "ООО РСХБ-Интех",
+          "employer_type": "bank-tech affiliate",
+          "classification_note": "ИТ-компания банковской группы; не подменять прямым банковским работодателем.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Архитектурные решения, тестирование и приёмка; источник относится к HR-Tech, а не к платёжному процессингу.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140022797",
+          "url": "https://hh.ru/vacancy/140022797",
+          "title": "QA Auto (С#) инженер",
+          "employer": "Selecty",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Функциональные, интеграционные и приёмочные проверки, тестовые данные и CI/CD.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Быстро устраняет конкретную несогласованность и делает портфолио проверяемым."
+    },
+    {
+      "id": "R02",
+      "priority": "P1",
+      "title": "Расширить идемпотентность на ручные записи личного журнала",
+      "gap_type": "observed_scoped_contract_gap",
+      "existing": "Переводы и merchant bills уже имеют ключи повторов и проверку тела. payRecord после потери ответа показывает неопределённый результат и предлагает найти запись.",
+      "missing": "POST /api/entries делает INSERT без request key. UI-поиск совпадений не даёт серверного replay-контракта; это конкретное отличие от переводов, не доказанный случай потери реальных денег.",
+      "change": "Ввести owner-scoped idempotency key и отпечаток нормализованного тела для создания записи, возвращать прежний entry id при повторе, фиксировать политику срока хранения ключа.",
+      "acceptance": [
+        "Commit записи с потерянным HTTP-ответом и повтор с тем же ключом возвращают тот же id и одну строку.",
+        "Параллельные повторы с одним ключом создают одну запись; изменённое тело с этим ключом получает 409.",
+        "Одинаковые законные расходы с разными ключами остаются двумя записями; существующие импорты и переводы сохраняют контракт."
+      ],
+      "dependencies": [],
+      "code": [
+        {
+          "path": "main.py",
+          "start_line": 627,
+          "end_line": 666,
+          "symbol": "insert/add",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/main.py#L627-L666"
+        },
+        {
+          "path": "main.py",
+          "start_line": 362,
+          "end_line": 406,
+          "symbol": "transfer replay",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/main.py#L362-L406"
+        },
+        {
+          "path": "public/payments.js",
+          "start_line": 246,
+          "end_line": 280,
+          "symbol": "payRecord",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/payments.js#L246-L280"
+        },
+        {
+          "path": "tests/payment_status_browser.py",
+          "start_line": 61,
+          "end_line": 83,
+          "symbol": "lost response",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/payment_status_browser.py#L61-L83"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140320161",
+          "url": "https://hh.ru/vacancy/140320161",
+          "title": "Главный разработчик процессинга (Java)",
+          "employer": "АО Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Синхронные/асинхронные интеграции процессинга, тестирование и передача в сопровождение. Идемпотентность личного журнала — наша инженерная адаптация.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140706396",
+          "url": "https://hh.ru/vacancy/140706396",
+          "title": "Backend Engineer (Haskell/FP, AI agents)",
+          "employer": "Gauss Money",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Идемпотентность, синхронизация с провайдерами, платежи без повторного списания.",
+          "relationship": "direct_property_project_adaptation",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140129829",
+          "url": "https://hh.ru/vacancy/140129829",
+          "title": "Senior Python Developer (Highload / AI / Payments)",
+          "employer": "Сенченко Наталья Геннадьевна",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Корректность billing и недопущение повторных списаний.",
+          "relationship": "direct_property_project_adaptation",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Переносит уже применённую гарантию на ещё один изменяющий API. Прямое наблюдение относится к коду entries; требования процессинга дают дополнительное основание, а ранние примеры идемпотентности пришли из небанковского финтеха."
+    },
+    {
+      "id": "R03",
+      "priority": "P1",
+      "title": "Зафиксировать API-контракт и переходы состояний",
+      "gap_type": "contract_evidence_not_established",
+      "existing": "Pydantic-модели, явные ALLOWED-переходы, status screens и серверные ограничения уже есть. Public OpenAPI endpoints отключены.",
+      "missing": "Версионированный артефакт API с правилами совместимости и единым описанием unknown/hold/pending, ключей, копеек и scope не установлен обзором.",
+      "change": "Генерировать контракт для разработчиков, описать диаграммы transfer и checkout/check/delivery, документировать ошибки и изменение контекста пользователя/магазина; проверять breaking changes в CI.",
+      "acceptance": [
+        "Артефакт включает типы и единицы суммы, повтор запроса, 409/401/403, unknown и правила повторного подтверждения.",
+        "Схемы отображают все разрешённые ALLOWED-переходы и служат входом для контрактных проверок.",
+        "Пример старого клиента проходит на совместимом изменении; несовместимое требует версии/миграции. Открывать документацию публично необязательно.",
+        "Транспортное сообщение, HTTP-ответ и финальный бизнес-статус различаются; повторный или поздний ответ проверяется без нового проведения."
+      ],
+      "dependencies": [
+        "R02"
+      ],
+      "code": [
+        {
+          "path": "main.py",
+          "start_line": 61,
+          "end_line": 85,
+          "symbol": "app/router setup",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/main.py#L61-L85"
+        },
+        {
+          "path": "transfers.py",
+          "start_line": 11,
+          "end_line": 24,
+          "symbol": "Transfer",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/transfers.py#L11-L24"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 21,
+          "end_line": 30,
+          "symbol": "ALLOWED/RETRIES",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L21-L30"
+        },
+        {
+          "path": "public/transfer-result.js",
+          "start_line": 1,
+          "end_line": 60,
+          "symbol": "result states",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/transfer-result.js#L1-L60"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140047206",
+          "url": "https://hh.ru/vacancy/140047206",
+          "title": "Специалист/Главный специалист в Департамент расчётов",
+          "employer": "АО МБ БАНК",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Межбанковские сообщения и расчётные операции. Разделение сообщения и бизнес-операции переносится на текущие адаптеры.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140320161",
+          "url": "https://hh.ru/vacancy/140320161",
+          "title": "Главный разработчик процессинга (Java)",
+          "employer": "АО Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Внутренние контракты синхронных/асинхронных интеграций и передача на сопровождение.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140300454",
+          "url": "https://hh.ru/vacancy/140300454",
+          "title": "Архитектор решений/Solution Archtect (РСХБ-Интех)",
+          "employer": "ООО РСХБ-Интех",
+          "employer_type": "bank-tech affiliate",
+          "classification_note": "ИТ-компания банковской группы; не подменять прямым банковским работодателем.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Границы систем, интеграции, журнал архитектурных решений и приёмка.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "139954996",
+          "url": "https://hh.ru/vacancy/139954996",
+          "title": "Fullstack-разработчик (Java + React), middle",
+          "employer": "БАРСУК",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Полный сценарий от схемы БД до UI, управляемые миграции и интеграции с банковскими системами.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Помогает системному анализу, backend и QA без смены языка или архитектуры."
+    },
+    {
+      "id": "R04",
+      "priority": "P1",
+      "title": "Вывести существующие метрики в SLI/SLO и связать запросы с заданиями",
+      "gap_type": "operational_evidence_not_established",
+      "existing": "Есть /health, /health/worker, heartbeat, gateway_metrics, alerts и журналирование исключений. Метрики провайдеров агрегируются внутри SQLite.",
+      "missing": "Внешняя телеметрия пользовательского сценария, API latency distribution, correlation id и измеренные SLO не подтверждены. Наличие локальных метрик не заменяет эти доказательства.",
+      "change": "Экспортировать метрики в выбранную среду, добавить корреляцию request → check/job → audit и дашборд успешности/длительности/возраста очереди. Зафиксировать целевые значения для учебного стенда и период наблюдения.",
+      "acceptance": [
+        "Для одного тестового сценария можно связать HTTP-запрос, попытку worker и бизнес-результат без клиентского содержимого в логах.",
+        "Отчёт показывает число запросов, ошибочные исходы, p95/p99, oldest-job age и окно измерения.",
+        "Остановка worker на стенде вызывает один объяснимый сигнал; после восстановления он закрывается. Значения SLO не заимствуются из вакансии."
+      ],
+      "dependencies": [
+        "R03"
+      ],
+      "code": [
+        {
+          "path": "main.py",
+          "start_line": 138,
+          "end_line": 142,
+          "symbol": "health",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/main.py#L138-L142"
+        },
+        {
+          "path": "operations.py",
+          "start_line": 22,
+          "end_line": 30,
+          "symbol": "health_worker",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/operations.py#L22-L30"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 374,
+          "end_line": 431,
+          "symbol": "gateway metrics/alerts",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L374-L431"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 434,
+          "end_line": 465,
+          "symbol": "worker",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L434-L465"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "139442035",
+          "url": "https://hh.ru/vacancy/139442035",
+          "title": "Специалист систем мониторинга",
+          "employer": "Авто Финанс Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-26",
+          "requirement": "Мониторинг, диагностика и восстановление сервисов; формализуем измерения текущего контура.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141124375",
+          "url": "https://hh.ru/vacancy/141124375",
+          "title": "Инженер по сопровождению инфраструктуры",
+          "employer": "Альфа-Банк. ИТ-специалисты",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Сопровождение зависимых сервисов и инфраструктуры; диагностический контекст запроса.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140903090",
+          "url": "https://hh.ru/vacancy/140903090",
+          "title": "SRE инженер, Ozon Банк",
+          "employer": "Ozon Банк",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Журналы, трассировки, профилирование, мониторинг и повышение доступности.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140968462",
+          "url": "https://hh.ru/vacancy/140968462",
+          "title": "Администратор баз данных PostgreSQL",
+          "employer": "Ozon Банк",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Мониторинг БД и совместный разбор инцидентов доступности и производительности.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Развивает существующую наблюдаемость и создаёт базу для решений о масштабировании."
+    },
+    {
+      "id": "R05",
+      "priority": "P1",
+      "title": "Управляемо разбирать исчерпанные повторы и проверять рестарт worker",
+      "gap_type": "operational_extension_not_defect",
+      "existing": "В SQLite уже есть lease/due/tries, inbox, delivery, claim/ack, limited retries, список внимания и история статусов. Worker запускается из FastAPI. Дополнительно есть incidents с владельцем/заместителем и handover/retested, а учебные workcases уже поддерживают fix → verify → reopen и историю. Демо-потребитель receiver.apply уже дедуплицирует событие и сохраняет заказ в транзакции перед ack.",
+      "missing": "Сквозная связь исчерпанного задания с существующим операторским процессом, ручное возобновление с аудитом и graceful shutdown под нагрузкой не доказаны. Инцидентный процесс не требуется создавать с нуля.",
+      "change": "Связать состояние остановленного задания с существующими attention/incidents/workcases, добавить безопасное возобновление только проверки состояния. На стенде проверить завершение/перехват lease при рестарте; отделять создание платежа от чтения статуса.",
+      "acceptance": [
+        "После исчерпания retry-budget задание видно с причиной, последней попыткой и допустимым следующим действием.",
+        "Возобновление проверки требует подходящего права и оставляет событие аудита; не создаёт новый checkout/перевод.",
+        "Рестарт между claim, ответом провайдера и commit не создаёт повторного результата; повторное delivery требует идемпотентного consumer ack.",
+        "Сигнал связан с заданием/операцией, владельцем, тяжестью и доказательством восстановления; текущие fix/verify/reopen переиспользуются, история сохраняется."
+      ],
+      "dependencies": [
+        "R03",
+        "R04"
+      ],
+      "code": [
+        {
+          "path": "controls.py",
+          "start_line": 24,
+          "end_line": 28,
+          "symbol": "checks",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L24-L28"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 213,
+          "end_line": 304,
+          "symbol": "verify lease",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L213-L304"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 388,
+          "end_line": 465,
+          "symbol": "retry/tick/worker",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L388-L465"
+        },
+        {
+          "path": "operations.py",
+          "start_line": 242,
+          "end_line": 330,
+          "symbol": "attention/claim/ack",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/operations.py#L242-L330"
+        },
+        {
+          "path": "services.py",
+          "start_line": 303,
+          "end_line": 359,
+          "symbol": "incident/update/trace",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/services.py#L303-L359"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 44,
+          "end_line": 87,
+          "symbol": "incident transitions/actions",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L44-L87"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 565,
+          "end_line": 635,
+          "symbol": "transition",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L565-L635"
+        },
+        {
+          "path": "receiver.py",
+          "start_line": 11,
+          "end_line": 44,
+          "symbol": "apply/process",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/receiver.py#L11-L44"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141132541",
+          "url": "https://hh.ru/vacancy/141132541",
+          "title": "Аналитик SOC L1",
+          "employer": "Альфа-Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Первичный анализ событий, эскалация L2/L3, документация и автоматизация обработки.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141126370",
+          "url": "https://hh.ru/vacancy/141126370",
+          "title": "Data Engineer (кибербезопасность)",
+          "employer": "Сбер. Кибербезопасность",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Состояние потоковой обработки, checkpointing, запоздалые события и гарантии доставки; переносим свойства, не стек.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "136649937",
+          "url": "https://hh.ru/vacancy/136649937",
+          "title": "Старший инженер данных (антифрод)",
+          "employer": "Альфа-Банк. Центральный офис",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Надёжность доставки и согласованность online/streaming/batch данных; архивный источник.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "140345024",
+          "url": "https://hh.ru/vacancy/140345024",
+          "title": "Senior Backend-разработчик Node.js | High-Risk Payments",
+          "employer": "NaZare Recruitment (Назаретова Виктория Александровна)",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Адаптеры, webhooks, идемпотентность, retry/backoff, таймауты и тесты.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140706396",
+          "url": "https://hh.ru/vacancy/140706396",
+          "title": "Backend Engineer (Haskell/FP, AI agents)",
+          "employer": "Gauss Money",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Graceful shutdown, синхронизация, миграции и производственная диагностика.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Усиливает имеющуюся очередь; Kafka или другая очередь не являются условием приёмки."
+    },
+    {
+      "id": "R06",
+      "priority": "P1",
+      "title": "Проверить полный сценарий восстановления и отката в целевом стенде",
+      "gap_type": "deployment_evidence_not_established",
+      "existing": "backup/restore/drill уже проверяют целостность и вход, сохраняют seconds/drill_seconds/backup_age_seconds и practice_drills. Gate запускает временную демо-копию; восстановленная база ограничена offline.",
+      "missing": "Нет подтверждения целевого диска/NAS, полного HTTP/UI пути после восстановления и устойчивости процесса при реальном отказе стенда. Возраст копии сам по себе не равен измеренному RPO.",
+      "change": "Собрать регулярный стендовый DR-сценарий с записанными контрольными операциями, известной точкой сбоя, восстановлением в новый экземпляр и HTTP/UI smoke. Сопоставлять фактические результаты с принятыми целями восстановления.",
+      "acceptance": [
+        "Отчёт содержит контрольные операции до сбоя, последнюю восстановленную операцию, фактическую потерю данных и полное время восстановления.",
+        "После запуска нового экземпляра доступны вход, история и контрольные суммы; внешний эквайринг и автопереводы не активируются из копии.",
+        "Откат миграции/релиза проверен на отдельной копии, исходные данные сохранены; повторный drill не загрязняет пользовательский ledger."
+      ],
+      "dependencies": [
+        "R01",
+        "R04"
+      ],
+      "code": [
+        {
+          "path": "recovery.py",
+          "start_line": 168,
+          "end_line": 215,
+          "symbol": "restore",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/recovery.py#L168-L215"
+        },
+        {
+          "path": "recovery.py",
+          "start_line": 219,
+          "end_line": 270,
+          "symbol": "drill metrics",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/recovery.py#L219-L270"
+        },
+        {
+          "path": "recovery.py",
+          "start_line": 292,
+          "end_line": 310,
+          "symbol": "status/latest",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/recovery.py#L292-L310"
+        },
+        {
+          "path": "tests/gate.py",
+          "start_line": 17,
+          "end_line": 50,
+          "symbol": "CI drill",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/gate.py#L17-L50"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141124515",
+          "url": "https://hh.ru/vacancy/141124515",
+          "title": "Главный инженер (Linux / PostgreSQL)",
+          "employer": "Альфа-Банк. ИТ-специалисты",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Планирование восстановления, тестирование копий, обновления и миграции.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141083750",
+          "url": "https://hh.ru/vacancy/141083750",
+          "title": "Руководитель Центра СУБД (DBA)",
+          "employer": "Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-27",
+          "requirement": "Управление СУБД, резервирование и проверяемое восстановление.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140873640",
+          "url": "https://hh.ru/vacancy/140873640",
+          "title": "Администратор баз данных",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Планирование обновлений, миграций и ёмкости; резервирование и эксплуатация БД. Архив.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "132094185",
+          "url": "https://hh.ru/vacancy/132094185",
+          "title": "Senior DBA/Postgres Pro/Patroni/Ansible",
+          "employer": "Газпромбанк. Общий банк",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Высокодоступный процессинг, контроль backup и помощь разработчикам; архив.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "141073219",
+          "url": "https://hh.ru/vacancy/141073219",
+          "title": "Lead SRE Engineer (Senior)",
+          "employer": "ОсОО ПэйБридж",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Релизы, инфраструктурные миграции, доступность и работа SRE платёжных сервисов.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Использует уже реализованный drill, добавляя доказательство полного восстановления выбранного окружения."
+    },
+    {
+      "id": "R07",
+      "priority": "P1",
+      "title": "Сделать сверку показателей воспроизводимым отчётом качества данных",
+      "gap_type": "data_quality_extension_not_defect",
+      "existing": "Есть tx/ledger/sent, source ids аналитики, сверка merchant-реестров, integrity_check, foreign_key_check и контроль парности/агрегатов. Прогноз и суммы уже имеют объяснимые компоненты. compare уже отличает unknown/missing/разницу полей и дедуплицирует реестр; payout history хранит fee/held/rate и рассчитывает расхождение; payroll делает preview суммы и дублей. Более того, shiftbook уже строит подробный отчёт продаж с DQ-причинами, временем/режимом/валютой, revision и запретом устаревшего экспорта; учебный payroll поддерживает submit/approve другим сотрудником.",
+      "missing": "Объединённый навигационный отчёт качества и происхождения по трём раздельным контурам — demo-ledger, личному журналу и merchant bills — не подтверждён. Merchant-отчёт с DQ, revision и подробными строками уже есть; его нужно расширять, а не создавать заново. Суммы контуров не складываются.",
+      "change": "Расширить существующие shiftbook.sales_report и проверки merchant-реестров отчётом по отдельным контурам, связывая источники, версию данных и решение по расхождению. Для ledger/journal добавить соответствующие проверки полноты, связей и свежести без изменения бизнес-статусов.",
+      "acceptance": [
+        "Из строки отчёта можно перейти к разрешённым первичным id и повторить сумму с теми же фильтрами и датой среза.",
+        "Три денежных контура остаются разделёнными; missing/duplicate/stale fixture выдаёт адресную причину и тяжесть.",
+        "Отчёт не меняет бизнес-статусы и не раскрывает чужой магазин; метрики ложных DQ-сигналов доступны на размеченных fixtures.",
+        "Повтор одного реестра не создаёт второй результат/сигнал; четыре контрольных случая (совпало, нет снаружи, нет внутри, различается сумма) связаны с источником, версией и решением. Расчёт основной суммы/комиссии/удержания сохраняет существующую историю payout.",
+        "Готовые проверки shiftbook на stale export, cumulative refund и один detail на bill сохраняются; новая навигация не ослабляет разделение режима/магазина/прав."
+      ],
+      "dependencies": [
+        "R03",
+        "R04"
+      ],
+      "code": [
+        {
+          "path": "recovery.py",
+          "start_line": 19,
+          "end_line": 58,
+          "symbol": "integrity",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/recovery.py#L19-L58"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 512,
+          "end_line": 636,
+          "symbol": "registry_versions/compare",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L512-L636"
+        },
+        {
+          "path": "analytics_local.py",
+          "start_line": 34,
+          "end_line": 82,
+          "symbol": "summary evidence",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/analytics_local.py#L34-L82"
+        },
+        {
+          "path": "store.py",
+          "start_line": 26,
+          "end_line": 41,
+          "symbol": "separate stores",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/store.py#L26-L41"
+        },
+        {
+          "path": "merchant_finance.py",
+          "start_line": 14,
+          "end_line": 112,
+          "symbol": "payout versions/fee/rate/difference",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/merchant_finance.py#L14-L112"
+        },
+        {
+          "path": "business.py",
+          "start_line": 299,
+          "end_line": 354,
+          "symbol": "payroll preview and duplicate validation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/business.py#L299-L354"
+        },
+        {
+          "path": "shiftbook.py",
+          "start_line": 259,
+          "end_line": 360,
+          "symbol": "payroll preview/submit/approve",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/shiftbook.py#L259-L360"
+        },
+        {
+          "path": "shiftbook.py",
+          "start_line": 379,
+          "end_line": 497,
+          "symbol": "sales_report/revision/export",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/shiftbook.py#L379-L497"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141141021",
+          "url": "https://hh.ru/vacancy/141141021",
+          "title": "Специалист направления сопровождения платежной системы ЮНИСТРИМ",
+          "employer": "ЮНИСТРИМ БАНК",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Ежедневная сверка расчётов, правильность проводок и расследования по переводам.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139928625",
+          "url": "https://hh.ru/vacancy/139928625",
+          "title": "Разработчик DWH",
+          "employer": "БАНК ИНТЕЗА",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-26",
+          "requirement": "Происхождение отчётных данных, качество преобразований и UAT.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140367786",
+          "url": "https://hh.ru/vacancy/140367786",
+          "title": "Data Engineer (команда операционных рисков)",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "ETL/DWH, качество отчётных данных, контроль загрузок и автоматические проверки.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140407911",
+          "url": "https://hh.ru/vacancy/140407911",
+          "title": "Аналитик данных",
+          "employer": "Т-Банк. Бизнес и процессы. Финансы",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Прослеживаемость от первичной операции/проводки до отчёта, SQL-сверки и поиск расхождений.",
+          "relationship": "direct_property_project_adaptation",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "139207044",
+          "url": "https://hh.ru/vacancy/139207044",
+          "title": "Data Quality Middle+/Senior (Антифрод-платформа)",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Полнота, пропажа событий, свежесть/качество сигналов и оценка ложных алертов; архив.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "140619650",
+          "url": "https://hh.ru/vacancy/140619650",
+          "title": "ETL разработчик (в Банк)",
+          "employer": "ООО Сателл ИТ",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Требования к источникам, витрины и проверка ETL/ELT; источник — банковский подрядчик.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Практический data engineering без обязательного внедрения отдельного DWH."
+    },
+    {
+      "id": "R08",
+      "priority": "P1",
+      "title": "Отделить mock-тесты интеграций от подтверждённых sandbox-контрактов",
+      "gap_type": "integration_evidence_not_established",
+      "existing": "YooKassa/T-Bank адаптеры, matching amount/currency/store/order, OIDC code/PKCE, offline/test/live ограничения и mock-тесты уже есть.",
+      "missing": "Работа настоящих тестовых магазинов и настроенного IdP не подтверждена; успешный unit CI не является sandbox-проверкой.",
+      "change": "Подготовить воспроизводимую матрицу provider/IdP conformance с явными предусловиями и обезличенными результатами. Разделить автономный CI и управляемый запуск интеграционного стенда.",
+      "acceptance": [
+        "Отчёт для каждого провайдера фиксирует конфигурацию тестового режима, версию контракта, успешный сценарий, timeout и несоответствие ожидаемых полей.",
+        "Тестовый IdP подтверждает callback, привязку пользователя, свежесть входа и завершение локальной сессии; результаты отмечены отдельно от mock.",
+        "Запуск не обращается к live-магазину; секреты и персональные ответы не оказываются в артефакте. Отсутствие доступа сохраняет статус «не проверено»."
+      ],
+      "dependencies": [
+        "R01",
+        "R03"
+      ],
+      "code": [
+        {
+          "path": "payments.py",
+          "start_line": 111,
+          "end_line": 224,
+          "symbol": "provider validation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/payments.py#L111-L224"
+        },
+        {
+          "path": "payments.py",
+          "start_line": 251,
+          "end_line": 296,
+          "symbol": "mode gates",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/payments.py#L251-L296"
+        },
+        {
+          "path": "identity.py",
+          "start_line": 108,
+          "end_line": 189,
+          "symbol": "OIDC verify/callback",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/identity.py#L108-L189"
+        },
+        {
+          "path": "tests/test_bank.py",
+          "start_line": 232,
+          "end_line": 368,
+          "symbol": "mock integration cases",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/test_bank.py#L232-L368"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141120382",
+          "url": "https://hh.ru/vacancy/141120382",
+          "title": "DevOps-инженер",
+          "employer": "Держава, АКБ",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Сопровождение Keycloak и аутентификации; проверка настроенного тестового IdP вместо заявления по mock.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140320161",
+          "url": "https://hh.ru/vacancy/140320161",
+          "title": "Главный разработчик процессинга (Java)",
+          "employer": "АО Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Интеграции процессинга, unit-тесты и сопровождение; реальные sandbox-проверки — адаптация к существующим провайдерам.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140345024",
+          "url": "https://hh.ru/vacancy/140345024",
+          "title": "Senior Backend-разработчик Node.js | High-Risk Payments",
+          "employer": "NaZare Recruitment (Назаретова Виктория Александровна)",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Единые результаты платёжных адаптеров, таймауты, тесты/моки и интеграции.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140022797",
+          "url": "https://hh.ru/vacancy/140022797",
+          "title": "QA Auto (С#) инженер",
+          "employer": "Selecty",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Интеграционное и приёмочное тестирование API/UI; тестовые данные.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Повышает достоверность интеграционных заявлений без подключения реальных денег."
+    },
+    {
+      "id": "R09",
+      "priority": "P1",
+      "title": "Дополнить существующий CI доказательствами безопасной поставки",
+      "gap_type": "assurance_extension_not_confirmed_vulnerability",
+      "existing": "Зависимости pinned, Docker base image закреплён digest, контейнер non-root/read-only, CI проверяет Ruff, тесты и сборку.",
+      "missing": "Отчёты SCA/секретов/SBOM и процесс обработки найденных проблем не показаны в рассмотренном workflow. Это отсутствие доказательства проверки, а не утверждение о конкретной уязвимости.",
+      "change": "Добавить проверку зависимостей и случайных секретов, инвентаризацию компонентов и сохранение результатов с SHA. Назначать владельца, срок и доказательство повторной проверки для подтверждённых замечаний.",
+      "acceptance": [
+        "Для каждого релиза доступны инвентарь зависимостей и результаты проверок со временем/версией инструмента.",
+        "Тестовый безопасный маркер проверки обнаруживается; секретные значения в логах замаскированы.",
+        "Исключение имеет объяснение, владельца и срок пересмотра; релизное решение основано на подтверждённых результатах, а не на одном счётчике."
+      ],
+      "dependencies": [
+        "R01"
+      ],
+      "code": [
+        {
+          "path": "requirements.txt",
+          "start_line": 1,
+          "end_line": 19,
+          "symbol": "pinned dependencies",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/requirements.txt#L1-L19"
+        },
+        {
+          "path": "Dockerfile",
+          "start_line": 1,
+          "end_line": 17,
+          "symbol": "container",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/Dockerfile#L1-L17"
+        },
+        {
+          "path": "compose.yaml",
+          "start_line": 3,
+          "end_line": 13,
+          "symbol": "runtime isolation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/compose.yaml#L3-L13"
+        },
+        {
+          "path": ".github/workflows/mango-bank.yml",
+          "start_line": 20,
+          "end_line": 56,
+          "symbol": "current workflow",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/.github/workflows/mango-bank.yml#L20-L56"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140160687",
+          "url": "https://hh.ru/vacancy/140160687",
+          "title": "Начальник отдела по информационной безопасности",
+          "employer": "МС Банк Рус",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Границы доверия, права, восстановление и устранение замечаний. Конкретные SCA/SBOM — инженерная реализация контроля выпуска.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140245110",
+          "url": "https://hh.ru/vacancy/140245110",
+          "title": "DevSecOps-инженер",
+          "employer": "Московский Кредитный Банк. ИТ-специалисты",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Встраивание SAST/DAST/SCA в процесс разработки, обработка замечаний и инцидентов процесса.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "134736468",
+          "url": "https://hh.ru/vacancy/134736468",
+          "title": "Руководитель направления/DevSecOps — инженер",
+          "employer": "ЗЕНИТ, банк",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Безопасная поставка, приоритизация исправлений и управление секретами; архив.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        }
+      ],
+      "value": "Расширяет действующий pipeline; активные испытания атак в эту задачу не включены."
+    },
+    {
+      "id": "R10",
+      "priority": "P2",
+      "title": "Формализовать жизненный цикл прав и конфигурации интеграций",
+      "gap_type": "policy_and_lifecycle_extension",
+      "existing": "Есть capability RBAC, выбор магазина, временные лимиты, fresh login, отзыв сессий и read-only помощник. Секреты серверных интеграций передаются конфигурацией.",
+      "missing": "Единая матрица actor × action × scope и эксплуатационная проверка смены/отзыва конфигурации интеграций не подтверждены; сам RBAC уже реализован.",
+      "change": "Описать политику прав и тестовую матрицу, добавить управляемые сценарии смены ключей/клиента и отзыва интеграционного доступа. При выделении worker дать ему только необходимые полномочия.",
+      "acceptance": [
+        "Матрица покрывает владельца, сотрудника, временного проверяющего, оператора, партнёра и помощника; запрещённые комбинации проверены на локальных fixtures.",
+        "Отзыв роли/срока прекращает доступ, не восстанавливает старые привилегии и фиксируется audit.",
+        "Смена тестовой конфигурации провайдера/IdP имеет проверенный rollback и не помещает секреты в клиент или диагностику.",
+        "У каждой серверной интеграции назначен владелец, известны срок и способ обновления конфигурации; обновление подтверждено в тестовом режиме штатными средствами без раскрытия значений."
+      ],
+      "dependencies": [
+        "R03",
+        "R08",
+        "R09"
+      ],
+      "code": [
+        {
+          "path": "controls.py",
+          "start_line": 130,
+          "end_line": 146,
+          "symbol": "capabilities",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L130-L146"
+        },
+        {
+          "path": "controls.py",
+          "start_line": 265,
+          "end_line": 305,
+          "symbol": "shop scope",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L265-L305"
+        },
+        {
+          "path": "controls.py",
+          "start_line": 423,
+          "end_line": 458,
+          "symbol": "fresh grant",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L423-L458"
+        },
+        {
+          "path": "assistant.py",
+          "start_line": 162,
+          "end_line": 167,
+          "symbol": "query_only",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/assistant.py#L162-L167"
+        },
+        {
+          "path": "payments.py",
+          "start_line": 273,
+          "end_line": 296,
+          "symbol": "provider scope",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/payments.py#L273-L296"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141119262",
+          "url": "https://hh.ru/vacancy/141119262",
+          "title": "Главный специалист проекта отдела управления системой информационной безопасности",
+          "employer": "Мидзухо Банк (Москва)",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Сопровождение средств ИБ и управление эксплуатационными конфигурациями; безопасный жизненный цикл секретов — адаптация.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141144410",
+          "url": "https://hh.ru/vacancy/141144410",
+          "title": "Начальник отдела мониторинга информационной безопасности",
+          "employer": "ТРАНСКАПИТАЛБАНК",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-29",
+          "requirement": "Контроль прав пользователей в платёжных системах и документированное реагирование.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "136262996",
+          "url": "https://hh.ru/vacancy/136262996",
+          "title": "Специалист ИБ (DevSecOps)",
+          "employer": "Банк ПСБ, ИТ",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Минимальные права компонентов, контейнеры, секреты и supply-chain ML-платформы; Kubernetes не обязателен для переноса принципа.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140706396",
+          "url": "https://hh.ru/vacancy/140706396",
+          "title": "Backend Engineer (Haskell/FP, AI agents)",
+          "employer": "Gauss Money",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Роли AI-агентов, ограничение доступов и наблюдаемое выполнение.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Развивает проверяемую политику существующих механизмов, без объявления текущих прав небезопасными."
+    },
+    {
+      "id": "R11",
+      "priority": "P2",
+      "title": "Проверять антифрод на независимой размеченной выборке",
+      "gap_type": "evaluation_extension_not_missing_antifraud",
+      "existing": "guard-2 содержит объяснимые правила, условия и версии. Есть встроенная confusion matrix, сценарии повторов/границ, human review и два проверяющих merchant-сигналов.",
+      "missing": "Разделённая на настройку и независимую оценку выборка, метрики по сегментам и подтверждённая частота ложных пауз вне учебных примеров не установлены.",
+      "change": "Версионировать отдельно учебные и контрольные сценарии; считать precision/recall/false pause по причинам, в том числе при несообщённом давлении, и сохранять дифф результата при изменении порога.",
+      "acceptance": [
+        "Контрольные примеры не используются для подбора порогов; run указывает SHA правил и версию данных.",
+        "Отчёт показывает TP/FP/FN/TN, объём каждого сегмента, недостаточные данные и регрессии против baseline.",
+        "Ручное решение сохраняет причину и права; тестовые метрики явно не именуются production fraud detection rate.",
+        "Для изменения правила заранее записаны ожидаемый эффект и влияние на завершение легитимного сценария; версия правила сопоставлена с решением и статистикой после приёмки."
+      ],
+      "dependencies": [
+        "R07"
+      ],
+      "code": [
+        {
+          "path": "transfer_guard.py",
+          "start_line": 193,
+          "end_line": 270,
+          "symbol": "guard-2 assessment",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/transfer_guard.py#L193-L270"
+        },
+        {
+          "path": "validation_lab.py",
+          "start_line": 60,
+          "end_line": 139,
+          "symbol": "existing evaluation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/validation_lab.py#L60-L139"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 657,
+          "end_line": 716,
+          "symbol": "human review",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L657-L716"
+        },
+        {
+          "path": "tests/test_risk_edges.py",
+          "start_line": 37,
+          "end_line": 102,
+          "symbol": "concurrent cases",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/test_risk_edges.py#L37-L102"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140684208",
+          "url": "https://hh.ru/vacancy/140684208",
+          "title": "Аналитик-эксперт по антифроду (СБП)",
+          "employer": "Вэйбанк АО",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-27",
+          "requirement": "Правила антифрода для операций/сессий, атрибуты и лимиты.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141126910",
+          "url": "https://hh.ru/vacancy/141126910",
+          "title": "Data Analyst (Cybersecurity / Behavioral Analytics)",
+          "employer": "Сбер. Кибербезопасность",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Проверка детекторов и гипотез по поведению, снижение ложных срабатываний.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141144745",
+          "url": "https://hh.ru/vacancy/141144745",
+          "title": "Руководитель проекта антифрод",
+          "employer": "Россельхозбанк, Головной офис",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-29",
+          "requirement": "Формализация изменений антифрода, приёмка, статистика эффективности и влияние на клиентский путь.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139318555",
+          "url": "https://hh.ru/vacancy/139318555",
+          "title": "Ведущий аналитик в команду антифрода",
+          "employer": "МТС Банк. Бизнес и процессы",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Анализ правил риска кредитных заявок и сегментов; переносится метод оценки, не кредитная модель.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "139207044",
+          "url": "https://hh.ru/vacancy/139207044",
+          "title": "Data Quality Middle+/Senior (Антифрод-платформа)",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Качество срабатываний, ложные сигналы и сегменты наблюдаемости; архив.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "133874587",
+          "url": "https://hh.ru/vacancy/133874587",
+          "title": "Data Scientist / ML-инженер, моделирование Антифрода",
+          "employer": "Сбер. Кибербезопасность",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Оценка и мониторинг ML-моделей антифрода; архив, не требование вводить ML.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        }
+      ],
+      "value": "Показывает качество уже существующего антифрода, сохраняя различие между правилами и ML."
+    },
+    {
+      "id": "R12",
+      "priority": "P2",
+      "title": "Версионировать benchmark прогноза и аналитических гипотез",
+      "gap_type": "evaluation_extension_not_missing_forecast",
+      "existing": "Прогноз уже использует rolling-origin, сравнивает historical median с pace и исключает future data. Есть согласие пользователя на продуктовые события и простое A/B распределение.",
+      "missing": "Релизный benchmark на независимых историях и документированные критерии принятия аналитической гипотезы не подтверждены. Встроенная проверка не доказывает пользовательский эффект.",
+      "change": "Сохранить набор сценариев с разными длинами истории/пропусками/сезонностью, считать ошибки и coverage по срезам; заранее описывать метрику и ограничения каждого продуктового эксперимента.",
+      "acceptance": [
+        "Повторный run на том же наборе/SHA даёт тот же отчёт; будущие записи не улучшают прошлую оценку.",
+        "Отчёт сравнивает текущие baseline и показывает ошибки/недостаток данных по срезам; улучшение не выводится из одного месяца.",
+        "Продуктовый эксперимент отделён от качества прогноза, учитывает consent и размер выборки; без данных эффект не заявляется."
+      ],
+      "dependencies": [
+        "R07"
+      ],
+      "code": [
+        {
+          "path": "analytics_local.py",
+          "start_line": 85,
+          "end_line": 160,
+          "symbol": "existing temporal validation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/analytics_local.py#L85-L160"
+        },
+        {
+          "path": "controls.py",
+          "start_line": 378,
+          "end_line": 420,
+          "symbol": "consent/events",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L378-L420"
+        },
+        {
+          "path": "tests/test_ai.py",
+          "start_line": 83,
+          "end_line": 113,
+          "symbol": "forecast tests",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/test_ai.py#L83-L113"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141141506",
+          "url": "https://hh.ru/vacancy/141141506",
+          "title": "ML разработчик",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-29",
+          "requirement": "Качество данных и оценка AI; разделяем экспериментальную оценку и бизнес-решение.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140860406",
+          "url": "https://hh.ru/vacancy/140860406",
+          "title": "Junior+ Data Scientist (ML Engineer)",
+          "employer": "Банк Санкт-Петербург",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-27",
+          "requirement": "Измеримые ML-метрики, проверенные наборы и анализ результатов; применяем к существующему прогнозу.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139565980",
+          "url": "https://hh.ru/vacancy/139565980",
+          "title": "Data scientist (middle)",
+          "employer": "Альфа-Банк. Центральный офис",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Полный цикл оценки модели, A/B эксперименты и объяснение результатов.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140872627",
+          "url": "https://hh.ru/vacancy/140872627",
+          "title": "Data Scientist (Research)",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Документирование исследовательских гипотез, экспериментов и выбора модели.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Сохраняет лёгкие методы и даёт доказательства качества без обязательной ML-платформы."
+    },
+    {
+      "id": "R13",
+      "priority": "P2",
+      "title": "Сделать качество локального помощника отдельным проверяемым продуктом",
+      "gap_type": "retrieval_evaluation_extension",
+      "existing": "Помощник read-only, суммы вычисляются SQL, справка возвращает источники/строки. Есть лексический индекс, regression queries и отказ на неподдержанные вопросы; это не генеративная LLM. Merchant support уже связан с bill и выдаёт статусную подсказку; workcases support/diagnostic связаны с ledger tx, имеют каналы и справочные TIPS.",
+      "missing": "Независимый набор пользовательских формулировок, метрики поиска/корректного отказа и задержек по релизам не установлены. Замена на LLM не следует из этого пробела. Независимая проверка применимости подсказки к дате/статусу операции не установлена.",
+      "change": "Разделить тестирование интерпретации сумм, retrieval справки и отказов. Добавить версионированные перефразировки, неоднозначные даты и устаревшие источники с оценкой точности источника и ответа.",
+      "acceptance": [
+        "Ответ с числом совпадает с контрольным SQL и содержит разрешённые source ids; чужой контекст не выдаётся.",
+        "Для справки считаются recall@k/точность источника и доля корректных отказов на независимых вопросах.",
+        "Сохраняются версия индекса, набор, latency и регрессии. Любая будущая LLM рассматривается отдельным экспериментом с теми же проверками.",
+        "Подсказка поддержки указывает применимый источник/версию и учитывает статус операции; отсутствие ответа явно видно оператору. Создавать новый чат или повторно реализовывать привязку bill/tx не требуется."
+      ],
+      "dependencies": [
+        "R03",
+        "R07"
+      ],
+      "code": [
+        {
+          "path": "assistant.py",
+          "start_line": 162,
+          "end_line": 200,
+          "symbol": "query_only/answer",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/assistant.py#L162-L200"
+        },
+        {
+          "path": "handbook.py",
+          "start_line": 388,
+          "end_line": 459,
+          "symbol": "source-aware lexical retrieval",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/handbook.py#L388-L459"
+        },
+        {
+          "path": "tests/test_ai.py",
+          "start_line": 215,
+          "end_line": 250,
+          "symbol": "existing regression",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/test_ai.py#L215-L250"
+        },
+        {
+          "path": "support.py",
+          "start_line": 61,
+          "end_line": 153,
+          "symbol": "linked ticket/draft/details",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/support.py#L61-L153"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 90,
+          "end_line": 100,
+          "symbol": "TIPS",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L90-L100"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 130,
+          "end_line": 151,
+          "symbol": "support and diagnostic",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L130-L151"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140312361",
+          "url": "https://stavropol.hh.ru/vacancy/140312361",
+          "title": "Специалист чат-поддержки в офисе",
+          "employer": "Сбер. Начало карьеры",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Чат-поддержка и консультации; оцениваем правильность подсказки оператору по источнику.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141126578",
+          "url": "https://hh.ru/vacancy/141126578",
+          "title": "Инженер по знаниям SOC",
+          "employer": "Сбер. Кибербезопасность",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Связи и источники знаний для объяснения событий, отделение гипотезы от факта.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139873741",
+          "url": "https://hh.ru/vacancy/139873741",
+          "title": "Middle Data Scientist (SafeHub)",
+          "employer": "Сбер. IT",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Оценка качества RAG/агентов и ухудшений; переносим проверку качества на текущую лексическую справку.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139062462",
+          "url": "https://hh.ru/vacancy/139062462",
+          "title": "Data Scientist (LLM & ML), команда «История операций»",
+          "employer": "Сбер. Data Science",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "archived",
+          "application_status": "closed",
+          "checked_date": "2026-12-29",
+          "requirement": "Поиск/ответы по истории операций, оценка качества и задержек; архивная LLM-вакансия.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "historical_archived"
+        },
+        {
+          "id": "140706396",
+          "url": "https://hh.ru/vacancy/140706396",
+          "title": "Backend Engineer (Haskell/FP, AI agents)",
+          "employer": "Gauss Money",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Явные evals и наблюдаемость AI-функций.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Улучшает текущую реализацию, не приписывая ей LLM/RAG возможности."
+    },
+    {
+      "id": "R14",
+      "priority": "P2",
+      "title": "Подтвердить мобильный жизненный цикл на физических устройствах",
+      "gap_type": "device_evidence_not_established",
+      "existing": "Есть PWA, QR camera, статический offline fallback, адаптивные формы и browser-emulation; потеря ответов и результат перевода уже проверяются браузерными сценариями.",
+      "missing": "Физические Android/iOS, установка/возврат из background, реальное разрешение камеры и смена сети не подтверждены.",
+      "change": "Подготовить небольшую матрицу устройств/браузеров и воспроизводимые сценарии PWA. Фиксировать результаты с версией ОС и сборки; native-приложение рассматривать только при доказанном ограничении PWA.",
+      "acceptance": [
+        "На выбранных реальных устройствах проверены установка, запуск, камера/отказ разрешения и доступность основных форм.",
+        "Background/resume и смена сети во время подтверждения не создают повторной записи; неопределённый исход объясним и восстанавливаем.",
+        "Offline-режим не обещает выполнить денежное действие, приватный API не попадает в cache; ограничения конкретных браузеров записаны.",
+        "В экспериментальном продукте недоступная внешняя функция явно показана как недоступная/демо; мобильная приёмка не подразумевает подключения к цифровому рублю."
+      ],
+      "dependencies": [
+        "R02",
+        "R03"
+      ],
+      "code": [
+        {
+          "path": "public/sw.js",
+          "start_line": 37,
+          "end_line": 54,
+          "symbol": "offline scope",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/sw.js#L37-L54"
+        },
+        {
+          "path": "public/payment-qr.js",
+          "start_line": 147,
+          "end_line": 182,
+          "symbol": "camera",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/payment-qr.js#L147-L182"
+        },
+        {
+          "path": "tests/payment_qr_browser.py",
+          "start_line": 76,
+          "end_line": 109,
+          "symbol": "synthetic camera",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/payment_qr_browser.py#L76-L109"
+        },
+        {
+          "path": "tests/transfer_result_browser.py",
+          "start_line": 17,
+          "end_line": 23,
+          "symbol": "emulated mobile",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/transfer_result_browser.py#L17-L23"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "138054740",
+          "url": "https://hh.ru/vacancy/138054740",
+          "title": "Операционный сервис-менеджер в отделение банка",
+          "employer": "Альфа-Банк. Клиентский сервис и продажи",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Помощь клиенту в цифровом сценарии и понятное состояние операции.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141127201",
+          "url": "https://hh.ru/vacancy/141127201",
+          "title": "Руководитель цифрового продукта (Проект \"Цифровой рубль\")",
+          "employer": "Альфа-Банк. Центральный офис",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Платформенная мобильная команда, интеграции, клиентские метрики и обратная связь. Не требование подключить цифровой рубль.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "139120618",
+          "url": "https://hh.ru/vacancy/139120618",
+          "title": "Android Developer",
+          "employer": "ИП Илькаев Артур Ринатович",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Мобильный UX, REST/БД, производительность и взаимодействие с backend; нераскрытый финтех через ИП.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140022797",
+          "url": "https://hh.ru/vacancy/140022797",
+          "title": "QA Auto (С#) инженер",
+          "employer": "Selecty",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Проверки UI/API и приёмочные сценарии банковского ПО через подрядчика.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Закрывает точную границу нынешнего доказательства; Kotlin не становится обязательным."
+    },
+    {
+      "id": "R15",
+      "priority": "P2",
+      "title": "Связать вакансии, требования, изменения и результаты в существующем практикуме",
+      "gap_type": "product_extension_not_direct_vacancy_requirement",
+      "existing": "Практикум уже сохраняет название и публичную ссылку вакансии hh.ru и позволяет сформулировать задачу. В материалах есть классификация bank/affiliate/fintech, статус чтения и архивность. Отдельный career.py также содержит учебные jobs/applications/lessons; эти функции не заменяют связь требований с кодом и запуском.",
+      "missing": "Структурированная связь требование → текущий код → план → acceptance → run/SHA в практикуме не показана; ещё один каталог ссылок не нужен.",
+      "change": "Расширить practice_roles полями происхождения/статуса источника и дочерними требованиями, связями с pinned code и отчётами проверок. Отделить обязательное требование вакансии от инженерной идеи.",
+      "acceptance": [
+        "Для записи видны дата чтения, работодатель/класс, архивность, исходная ссылка и собственный пересказ требования.",
+        "Каждая задача показывает существующую базу, критерий приёмки и evidence SHA/run; повтор URL не создаёт дубль.",
+        "Архивная/частичная/непрочитанная карточка не превращается в актуальную вакансию или доказанное требование; пользователь может исправить классификацию."
+      ],
+      "dependencies": [
+        "R01",
+        "R03"
+      ],
+      "code": [
+        {
+          "path": "validation_lab.py",
+          "start_line": 275,
+          "end_line": 317,
+          "symbol": "Role/add_role",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/validation_lab.py#L275-L317"
+        },
+        {
+          "path": "validation_lab.py",
+          "start_line": 320,
+          "end_line": 335,
+          "symbol": "clarify",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/validation_lab.py#L320-L335"
+        },
+        {
+          "path": "career.py",
+          "start_line": 39,
+          "end_line": 86,
+          "symbol": "overview/Job/post_job",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/career.py#L39-L86"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141144745",
+          "url": "https://hh.ru/vacancy/141144745",
+          "title": "Руководитель проекта антифрод",
+          "employer": "Россельхозбанк, Головной офис",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-29",
+          "requirement": "Требования, приоритеты и приёмка изменений с оценкой клиентского эффекта.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141133205",
+          "url": "https://hh.ru/vacancy/141133205",
+          "title": "Middle+/Senior Системный Аналитик (Сбер. Corporate lending)",
+          "employer": "ООО ИЦ АЙ-ТЕКО",
+          "employer_type": "nonbank bank-project vendor",
+          "classification_note": "Подрядчик банковского проекта; не прямая вакансия банка.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Связь сценариев, требований, API и приёмочных проверок; это вакансия подрядчика банковского проекта.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140300454",
+          "url": "https://hh.ru/vacancy/140300454",
+          "title": "Архитектор решений/Solution Archtect (РСХБ-Интех)",
+          "employer": "ООО РСХБ-Интех",
+          "employer_type": "bank-tech affiliate",
+          "classification_note": "ИТ-компания банковской группы; не подменять прямым банковским работодателем.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Архитектурные решения и приёмка; здесь используется принцип прослеживаемости.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140164589",
+          "url": "https://hh.ru/vacancy/140164589",
+          "title": "AI Product Operations / Senior AI Product Manager (Fintech, B2B SaaS)",
+          "employer": "ООО Центр Еком",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Поток запрос → разработка → тест → релиз → результат и обновляемая база знаний.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Превращает проведённое исследование в практический учебный процесс; вакансии не требуют такой экран буквально."
+    },
+    {
+      "id": "R16",
+      "priority": "P3",
+      "title": "При цели core banking расширить учебный ledger до явной модели счетов и проводок",
+      "gap_type": "conditional_architectural_hypothesis",
+      "existing": "Демо-переводы уже атомарно пишут две противоположные суммы; есть sent, проверка остатка, rollback и integrity. Стартовый учебный баланс создаётся отдельной записью; личный журнал и эквайринг отделены. Кроме этого, отдельный planning_lab уже содержит учебный кредитный график, principal/interest, версии условий и подтверждений — без списаний.",
+      "missing": "Полная модель бухгалтерских счетов, transaction header, основания финансирования/комиссий и валют не является доказанной целью текущего учебного кабинета. Это не дефект текущих внутренних переводов.",
+      "change": "Только после выбора такой учебной цели спроектировать accounts/transactions/postings и явные правила balance/invariants, финансирования, возвратов и корректировок. Не смешивать фиктивный ledger с реальными средствами эквайринга. Переиспользовать учебные расчёты и их проверки; не называть эту задачу созданием кредитного калькулятора.",
+      "acceptance": [
+        "ADR описывает границы модели, единицы/валюту, источник стартового демо-финансирования и правила корректировки.",
+        "Каждый тип учебной операции сохраняет инварианты; повтор/частичный отказ не создают несбалансированных записей.",
+        "Старые операции и остатки сохраняются миграцией на копии; модель не представляется банковской лицензией или нормативным соответствием.",
+        "Если в выбранный сценарий входят комиссии/проценты, их основание, валюта, правило округления и версия условий явно зафиксированы; существующие учебные графики сохраняют воспроизводимость."
+      ],
+      "dependencies": [
+        "R03",
+        "R06",
+        "R07"
+      ],
+      "code": [
+        {
+          "path": "store.py",
+          "start_line": 26,
+          "end_line": 41,
+          "symbol": "current ledger separation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/store.py#L26-L41"
+        },
+        {
+          "path": "store.py",
+          "start_line": 127,
+          "end_line": 142,
+          "symbol": "demo funding",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/store.py#L127-L142"
+        },
+        {
+          "path": "transfers.py",
+          "start_line": 51,
+          "end_line": 72,
+          "symbol": "paired writes",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/transfers.py#L51-L72"
+        },
+        {
+          "path": "recovery.py",
+          "start_line": 19,
+          "end_line": 58,
+          "symbol": "invariants",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/recovery.py#L19-L58"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 133,
+          "end_line": 176,
+          "symbol": "versioned training terms",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L133-L176"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 228,
+          "end_line": 274,
+          "symbol": "principal/interest schedule",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L228-L274"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 311,
+          "end_line": 381,
+          "symbol": "confirm/revision repayment",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L311-L381"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141124650",
+          "url": "https://hh.ru/vacancy/141124650",
+          "title": "Главный специалист по сопровождению банковских систем (PostgreSQL)",
+          "employer": "Альфа-Банк. ИТ-специалисты",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Бизнес-корректность кредитных/депозитных модулей, начисления и документы.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140631027",
+          "url": "https://hh.ru/vacancy/140631027",
+          "title": "Главный экономист отдела расчетов по корреспондентским счетам (Расчетный центр)",
+          "employer": "АО Россельхозбанк, Головной офис",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Раздельный учёт основных расчётов, комиссий и процентов по корреспондентским счетам.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140252375",
+          "url": "https://hh.ru/vacancy/140252375",
+          "title": "Начальник Операционного отдела",
+          "employer": "ООО банк Раунд",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Открытие, ведение, закрытие счетов и операционный контроль; условная учебная доменная цель.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140407911",
+          "url": "https://hh.ru/vacancy/140407911",
+          "title": "Аналитик данных",
+          "employer": "Т-Банк. Бизнес и процессы. Финансы",
+          "employer_type": "bank brand",
+          "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Финансовые данные и путь операция/проводка → отчёт; не готовая спецификация double-entry.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140706396",
+          "url": "https://hh.ru/vacancy/140706396",
+          "title": "Backend Engineer (Haskell/FP, AI agents)",
+          "employer": "Gauss Money",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Возвраты, споры, сверки и консистентность платежей.",
+          "relationship": "engineering_synthesis",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Опциональный доменный рост; полноценная double-entry модель не приписывается вакансии как прямое требование."
+    },
+    {
+      "id": "R17",
+      "priority": "P2",
+      "title": "Измерить пределы текущей БД и очереди до замены технологий",
+      "gap_type": "capacity_evidence_not_established",
+      "existing": "SQLite использует WAL и BEGIN IMMEDIATE; есть индексы, lease jobs и тесты конкурентных переводов. Это рациональная исходная модель небольшого учебного приложения.",
+      "missing": "Длительный профиль нагрузки и предел устойчивой конкуренции для конкретного оборудования не подтверждены. Это не доказательство, что SQLite недостаточна.",
+      "change": "Построить воспроизводимый нагрузочный сценарий на отдельной БД с чтением истории, изменением журнала, параллельными переводами и worker. Сопоставить измерения с целями и оформить решение об архитектуре.",
+      "acceptance": [
+        "Отчёт фиксирует оборудование, размер данных, модель нагрузки, длительность, p95/p99, ошибки/lock waits, CPU/RAM и backlog.",
+        "После нагрузки проверены суммы, парность, повторы и отсутствие потери задач; провайдеры заменены тестовыми fixtures.",
+        "ADR выбирает оставить текущую схему, оптимизировать индексы/worker либо провести отдельный эксперимент миграции. PostgreSQL/Kafka не требуются без измеренного ограничения."
+      ],
+      "dependencies": [
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "code": [
+        {
+          "path": "store.py",
+          "start_line": 63,
+          "end_line": 83,
+          "symbol": "db/setup",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/store.py#L63-L83"
+        },
+        {
+          "path": "controls.py",
+          "start_line": 24,
+          "end_line": 29,
+          "symbol": "queue indexes",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/controls.py#L24-L29"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 434,
+          "end_line": 465,
+          "symbol": "bounded worker",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L434-L465"
+        },
+        {
+          "path": "tests/test_bank.py",
+          "start_line": 112,
+          "end_line": 125,
+          "symbol": "existing concurrency test",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/tests/test_bank.py#L112-L125"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141126370",
+          "url": "https://hh.ru/vacancy/141126370",
+          "title": "Data Engineer (кибербезопасность)",
+          "employer": "Сбер. Кибербезопасность",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-28",
+          "requirement": "Гарантии обработки и работа состояния/поздних событий; нагрузка должна проверять корректность.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141083750",
+          "url": "https://hh.ru/vacancy/141083750",
+          "title": "Руководитель Центра СУБД (DBA)",
+          "employer": "Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+          "corpus": "sources/current-specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "publication_date": "2026-12-27",
+          "requirement": "Устойчивость и производительность СУБД; измеряем ограничения существующей SQLite, не переносим название СУБД.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140968462",
+          "url": "https://hh.ru/vacancy/140968462",
+          "title": "Администратор баз данных PostgreSQL",
+          "employer": "Ozon Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банковский бренд; отдельной проверки лицензии не проводилось.",
+          "corpus": "sources/specialist-vacancies.json",
+          "description_read_status": "full_read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Диагностика производительности/доступности БД и автоматизация эксплуатации.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        },
+        {
+          "id": "140481670",
+          "url": "https://hh.ru/vacancy/140481670",
+          "title": "Senior Kotlin back-end разработчик",
+          "employer": "GO Digital",
+          "employer_type": "fintech/nonbank",
+          "classification_note": "GO Digital — подрядчик для банковского проекта, не сам банк.",
+          "corpus": "reports/local-bank-corpus.json",
+          "description_read_status": "assistant-semantic-review",
+          "posting_status": "local_snapshot_not_rechecked",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29",
+          "requirement": "Многопоточность, очереди, проектирование высоконагруженных API.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "earlier_corpus"
+        }
+      ],
+      "value": "Отделяет доказанную потребность в масштабировании от совпадения со стеком вакансии."
+    }
+  ],
+  "sources": [
+    {
+      "id": "141120382",
+      "url": "https://hh.ru/vacancy/141120382",
+      "title": "DevOps-инженер",
+      "employer": "Держава, АКБ",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Сопровождение Keycloak и аутентификации; проверка настроенного тестового IdP вместо заявления по mock.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140300454",
+      "url": "https://hh.ru/vacancy/140300454",
+      "title": "Архитектор решений/Solution Archtect (РСХБ-Интех)",
+      "employer": "ООО РСХБ-Интех",
+      "employer_type": "bank-tech affiliate",
+      "classification_note": "ИТ-компания банковской группы; не подменять прямым банковским работодателем.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Архитектурные решения и приёмка; здесь используется принцип прослеживаемости.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140022797",
+      "url": "https://hh.ru/vacancy/140022797",
+      "title": "QA Auto (С#) инженер",
+      "employer": "Selecty",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Проверки UI/API и приёмочные сценарии банковского ПО через подрядчика.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140320161",
+      "url": "https://hh.ru/vacancy/140320161",
+      "title": "Главный разработчик процессинга (Java)",
+      "employer": "АО Азиатско-Тихоокеанский Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Интеграции процессинга, unit-тесты и сопровождение; реальные sandbox-проверки — адаптация к существующим провайдерам.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140706396",
+      "url": "https://hh.ru/vacancy/140706396",
+      "title": "Backend Engineer (Haskell/FP, AI agents)",
+      "employer": "Gauss Money",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Возвраты, споры, сверки и консистентность платежей.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140129829",
+      "url": "https://hh.ru/vacancy/140129829",
+      "title": "Senior Python Developer (Highload / AI / Payments)",
+      "employer": "Сенченко Наталья Геннадьевна",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Корректность billing и недопущение повторных списаний.",
+      "relationship": "direct_property_project_adaptation",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140047206",
+      "url": "https://hh.ru/vacancy/140047206",
+      "title": "Специалист/Главный специалист в Департамент расчётов",
+      "employer": "АО МБ БАНК",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Межбанковские сообщения и расчётные операции. Разделение сообщения и бизнес-операции переносится на текущие адаптеры.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139954996",
+      "url": "https://hh.ru/vacancy/139954996",
+      "title": "Fullstack-разработчик (Java + React), middle",
+      "employer": "БАРСУК",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Полный сценарий от схемы БД до UI, управляемые миграции и интеграции с банковскими системами.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "139442035",
+      "url": "https://hh.ru/vacancy/139442035",
+      "title": "Специалист систем мониторинга",
+      "employer": "Авто Финанс Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-26",
+      "requirement": "Мониторинг, диагностика и восстановление сервисов; формализуем измерения текущего контура.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141124375",
+      "url": "https://hh.ru/vacancy/141124375",
+      "title": "Инженер по сопровождению инфраструктуры",
+      "employer": "Альфа-Банк. ИТ-специалисты",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Сопровождение зависимых сервисов и инфраструктуры; диагностический контекст запроса.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140903090",
+      "url": "https://hh.ru/vacancy/140903090",
+      "title": "SRE инженер, Ozon Банк",
+      "employer": "Ozon Банк",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Журналы, трассировки, профилирование, мониторинг и повышение доступности.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140968462",
+      "url": "https://hh.ru/vacancy/140968462",
+      "title": "Администратор баз данных PostgreSQL",
+      "employer": "Ozon Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Банковский бренд; отдельной проверки лицензии не проводилось.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Диагностика производительности/доступности БД и автоматизация эксплуатации.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "141132541",
+      "url": "https://hh.ru/vacancy/141132541",
+      "title": "Аналитик SOC L1",
+      "employer": "Альфа-Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Первичный анализ событий, эскалация L2/L3, документация и автоматизация обработки.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141126370",
+      "url": "https://hh.ru/vacancy/141126370",
+      "title": "Data Engineer (кибербезопасность)",
+      "employer": "Сбер. Кибербезопасность",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Гарантии обработки и работа состояния/поздних событий; нагрузка должна проверять корректность.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "136649937",
+      "url": "https://hh.ru/vacancy/136649937",
+      "title": "Старший инженер данных (антифрод)",
+      "employer": "Альфа-Банк. Центральный офис",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Надёжность доставки и согласованность online/streaming/batch данных; архивный источник.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "140345024",
+      "url": "https://hh.ru/vacancy/140345024",
+      "title": "Senior Backend-разработчик Node.js | High-Risk Payments",
+      "employer": "NaZare Recruitment (Назаретова Виктория Александровна)",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Единые результаты платёжных адаптеров, таймауты, тесты/моки и интеграции.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "141124515",
+      "url": "https://hh.ru/vacancy/141124515",
+      "title": "Главный инженер (Linux / PostgreSQL)",
+      "employer": "Альфа-Банк. ИТ-специалисты",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Планирование восстановления, тестирование копий, обновления и миграции.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141083750",
+      "url": "https://hh.ru/vacancy/141083750",
+      "title": "Руководитель Центра СУБД (DBA)",
+      "employer": "Азиатско-Тихоокеанский Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-27",
+      "requirement": "Устойчивость и производительность СУБД; измеряем ограничения существующей SQLite, не переносим название СУБД.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140873640",
+      "url": "https://hh.ru/vacancy/140873640",
+      "title": "Администратор баз данных",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Планирование обновлений, миграций и ёмкости; резервирование и эксплуатация БД. Архив.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "132094185",
+      "url": "https://hh.ru/vacancy/132094185",
+      "title": "Senior DBA/Postgres Pro/Patroni/Ansible",
+      "employer": "Газпромбанк. Общий банк",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Высокодоступный процессинг, контроль backup и помощь разработчикам; архив.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "141073219",
+      "url": "https://hh.ru/vacancy/141073219",
+      "title": "Lead SRE Engineer (Senior)",
+      "employer": "ОсОО ПэйБридж",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Релизы, инфраструктурные миграции, доступность и работа SRE платёжных сервисов.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "141141021",
+      "url": "https://hh.ru/vacancy/141141021",
+      "title": "Специалист направления сопровождения платежной системы ЮНИСТРИМ",
+      "employer": "ЮНИСТРИМ БАНК",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Ежедневная сверка, правильность проводок и расследования переводов.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139928625",
+      "url": "https://hh.ru/vacancy/139928625",
+      "title": "Разработчик DWH",
+      "employer": "БАНК ИНТЕЗА",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-26",
+      "requirement": "Происхождение отчётных данных, качество преобразований и UAT.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140367786",
+      "url": "https://hh.ru/vacancy/140367786",
+      "title": "Data Engineer (команда операционных рисков)",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "ETL/DWH, качество отчётных данных, контроль загрузок и автоматические проверки.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140407911",
+      "url": "https://hh.ru/vacancy/140407911",
+      "title": "Аналитик данных",
+      "employer": "Т-Банк. Бизнес и процессы. Финансы",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Финансовые данные и путь операция/проводка → отчёт; не готовая спецификация double-entry.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "139207044",
+      "url": "https://hh.ru/vacancy/139207044",
+      "title": "Data Quality Middle+/Senior (Антифрод-платформа)",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Качество срабатываний, ложные сигналы и сегменты наблюдаемости; архив.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "140619650",
+      "url": "https://hh.ru/vacancy/140619650",
+      "title": "ETL разработчик (в Банк)",
+      "employer": "ООО Сателл ИТ",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Требования к источникам, витрины и проверка ETL/ELT; источник — банковский подрядчик.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140160687",
+      "url": "https://hh.ru/vacancy/140160687",
+      "title": "Начальник отдела по информационной безопасности",
+      "employer": "МС Банк Рус",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Границы доверия, права, восстановление и устранение замечаний. Конкретные SCA/SBOM — инженерная реализация контроля выпуска.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140245110",
+      "url": "https://hh.ru/vacancy/140245110",
+      "title": "DevSecOps-инженер",
+      "employer": "Московский Кредитный Банк. ИТ-специалисты",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Встраивание SAST/DAST/SCA в процесс разработки, обработка замечаний и инцидентов процесса.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "134736468",
+      "url": "https://hh.ru/vacancy/134736468",
+      "title": "Руководитель направления/DevSecOps — инженер",
+      "employer": "ЗЕНИТ, банк",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Безопасная поставка, приоритизация исправлений и управление секретами; архив.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "141119262",
+      "url": "https://hh.ru/vacancy/141119262",
+      "title": "Главный специалист проекта отдела управления системой информационной безопасности",
+      "employer": "Мидзухо Банк (Москва)",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Сопровождение средств ИБ и управление эксплуатационными конфигурациями; безопасный жизненный цикл секретов — адаптация.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141144410",
+      "url": "https://hh.ru/vacancy/141144410",
+      "title": "Начальник отдела мониторинга информационной безопасности",
+      "employer": "ТРАНСКАПИТАЛБАНК",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-29",
+      "requirement": "Контроль прав пользователей в платёжных системах и документированное реагирование.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "136262996",
+      "url": "https://hh.ru/vacancy/136262996",
+      "title": "Специалист ИБ (DevSecOps)",
+      "employer": "Банк ПСБ, ИТ",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Минимальные права компонентов, контейнеры, секреты и supply-chain ML-платформы; Kubernetes не обязателен для переноса принципа.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140684208",
+      "url": "https://hh.ru/vacancy/140684208",
+      "title": "Аналитик-эксперт по антифроду (СБП)",
+      "employer": "Вэйбанк АО",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-27",
+      "requirement": "Правила антифрода для операций/сессий, атрибуты и лимиты.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141126910",
+      "url": "https://hh.ru/vacancy/141126910",
+      "title": "Data Analyst (Cybersecurity / Behavioral Analytics)",
+      "employer": "Сбер. Кибербезопасность",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Проверка детекторов и гипотез по поведению, снижение ложных срабатываний.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141144745",
+      "url": "https://hh.ru/vacancy/141144745",
+      "title": "Руководитель проекта антифрод",
+      "employer": "Россельхозбанк, Головной офис",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-29",
+      "requirement": "Требования, приоритеты и приёмка изменений с оценкой клиентского эффекта.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139318555",
+      "url": "https://hh.ru/vacancy/139318555",
+      "title": "Ведущий аналитик в команду антифрода",
+      "employer": "МТС Банк. Бизнес и процессы",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Анализ правил риска кредитных заявок и сегментов; переносится метод оценки, не кредитная модель.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "133874587",
+      "url": "https://hh.ru/vacancy/133874587",
+      "title": "Data Scientist / ML-инженер, моделирование Антифрода",
+      "employer": "Сбер. Кибербезопасность",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Оценка и мониторинг ML-моделей антифрода; архив, не требование вводить ML.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "141141506",
+      "url": "https://hh.ru/vacancy/141141506",
+      "title": "ML разработчик",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-29",
+      "requirement": "Качество данных и оценка AI; разделяем экспериментальную оценку и бизнес-решение.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140860406",
+      "url": "https://hh.ru/vacancy/140860406",
+      "title": "Junior+ Data Scientist (ML Engineer)",
+      "employer": "Банк Санкт-Петербург",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-27",
+      "requirement": "Измеримые ML-метрики, проверенные наборы и анализ результатов; применяем к существующему прогнозу.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139565980",
+      "url": "https://hh.ru/vacancy/139565980",
+      "title": "Data scientist (middle)",
+      "employer": "Альфа-Банк. Центральный офис",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Полный цикл оценки модели, A/B эксперименты и объяснение результатов.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140872627",
+      "url": "https://hh.ru/vacancy/140872627",
+      "title": "Data Scientist (Research)",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Документирование исследовательских гипотез, экспериментов и выбора модели.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140312361",
+      "url": "https://stavropol.hh.ru/vacancy/140312361",
+      "title": "Специалист чат-поддержки в офисе",
+      "employer": "Сбер. Начало карьеры",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Чат-поддержка и консультации; оцениваем правильность подсказки оператору по источнику.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141126578",
+      "url": "https://hh.ru/vacancy/141126578",
+      "title": "Инженер по знаниям SOC",
+      "employer": "Сбер. Кибербезопасность",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Связи и источники знаний для объяснения событий, отделение гипотезы от факта.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139873741",
+      "url": "https://hh.ru/vacancy/139873741",
+      "title": "Middle Data Scientist (SafeHub)",
+      "employer": "Сбер. IT",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Оценка качества RAG/агентов и ухудшений; переносим проверку качества на текущую лексическую справку.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139062462",
+      "url": "https://hh.ru/vacancy/139062462",
+      "title": "Data Scientist (LLM & ML), команда «История операций»",
+      "employer": "Сбер. Data Science",
+      "employer_type": "bank brand",
+      "classification_note": "По названию работодателя в прочитанном описании; отдельная проверка юридического лица и лицензии не выполнялась.",
+      "corpus": "sources/specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "archived",
+      "application_status": "closed",
+      "checked_date": "2026-12-29",
+      "requirement": "Поиск/ответы по истории операций, оценка качества и задержек; архивная LLM-вакансия.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "historical_archived"
+    },
+    {
+      "id": "138054740",
+      "url": "https://hh.ru/vacancy/138054740",
+      "title": "Операционный сервис-менеджер в отделение банка",
+      "employer": "Альфа-Банк. Клиентский сервис и продажи",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Помощь клиенту в цифровом сценарии и понятное состояние операции.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141127201",
+      "url": "https://hh.ru/vacancy/141127201",
+      "title": "Руководитель цифрового продукта (Проект \"Цифровой рубль\")",
+      "employer": "Альфа-Банк. Центральный офис",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Платформенная мобильная команда, интеграции, клиентские метрики и обратная связь. Не требование подключить цифровой рубль.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "139120618",
+      "url": "https://hh.ru/vacancy/139120618",
+      "title": "Android Developer",
+      "employer": "ИП Илькаев Артур Ринатович",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Мобильный UX, REST/БД, производительность и взаимодействие с backend; нераскрытый финтех через ИП.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "141133205",
+      "url": "https://hh.ru/vacancy/141133205",
+      "title": "Middle+/Senior Системный Аналитик (Сбер. Corporate lending)",
+      "employer": "ООО ИЦ АЙ-ТЕКО",
+      "employer_type": "nonbank bank-project vendor",
+      "classification_note": "Подрядчик банковского проекта; не прямая вакансия банка.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Связь сценариев, требований, API и приёмочных проверок; это вакансия подрядчика банковского проекта.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140164589",
+      "url": "https://hh.ru/vacancy/140164589",
+      "title": "AI Product Operations / Senior AI Product Manager (Fintech, B2B SaaS)",
+      "employer": "ООО Центр Еком",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "Финтех, посредник или подрядчик; не включать в прямые вакансии банков.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Поток запрос → разработка → тест → релиз → результат и обновляемая база знаний.",
+      "relationship": "engineering_synthesis",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "141124650",
+      "url": "https://hh.ru/vacancy/141124650",
+      "title": "Главный специалист по сопровождению банковских систем (PostgreSQL)",
+      "employer": "Альфа-Банк. ИТ-специалисты",
+      "employer_type": "bank brand",
+      "classification_note": "Вакансия банка подтверждена именем работодателя и содержанием открытого описания; противоречия с размещением в дочерней компании не обнаружено. Лицензия не проверялась.",
+      "corpus": "sources/current-specialist-vacancies.json",
+      "description_read_status": "full_read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "publication_date": "2026-12-28",
+      "requirement": "Бизнес-корректность кредитных/депозитных модулей, начисления и документы.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140631027",
+      "url": "https://hh.ru/vacancy/140631027",
+      "title": "Главный экономист отдела расчетов по корреспондентским счетам (Расчетный центр)",
+      "employer": "АО Россельхозбанк, Головной офис",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Учёт основной суммы, комиссий и процентов в расчётных операциях.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140252375",
+      "url": "https://hh.ru/vacancy/140252375",
+      "title": "Начальник Операционного отдела",
+      "employer": "ООО банк Раунд",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Открытие, ведение, закрытие счетов и операционный контроль; условная учебная доменная цель.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140481670",
+      "url": "https://hh.ru/vacancy/140481670",
+      "title": "Senior Kotlin back-end разработчик",
+      "employer": "GO Digital",
+      "employer_type": "fintech/nonbank",
+      "classification_note": "GO Digital — подрядчик для банковского проекта, не сам банк.",
+      "corpus": "reports/local-bank-corpus.json",
+      "description_read_status": "assistant-semantic-review",
+      "posting_status": "local_snapshot_not_rechecked",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29",
+      "requirement": "Многопоточность, очереди, проектирование высоконагруженных API.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "earlier_corpus"
+    },
+    {
+      "id": "140319674",
+      "url": "https://almetyevsk.hh.ru/vacancy/140319674",
+      "title": "Ведущий специалист (банковские карты)",
+      "employer": "ЗЕНИТ, банк",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Подготовка, персонализация и контроль параметров выпуска карт.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140978504",
+      "url": "https://hh.ru/vacancy/140978504",
+      "title": "Руководитель направления/Product Owner направления продукты привлечения (Депозиты ЮЛ, НСО)",
+      "employer": "АО Азиатско-Тихоокеанский Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Продукты привлечения, ставки, тарифы, договоры и индивидуальные условия.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141031520",
+      "url": "https://magnitogorsk.hh.ru/vacancy/141031520",
+      "title": "Кредитный аналитик (Старший экономист по кредитованию юр.лиц)",
+      "employer": "ПАО ЧЕЛИНДБАНК",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Кредитное досье ЮЛ/ИП, анализ и мониторинг в течение срока.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140891084",
+      "url": "https://novokuznetsk.hh.ru/vacancy/140891084",
+      "title": "Главный кредитный эксперт Центра ипотечного кредитования",
+      "employer": "АО Азиатско-Тихоокеанский Банк",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Подготовка ипотечной сделки и проверка документов после одобрения.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "140368024",
+      "url": "https://kostroma.hh.ru/vacancy/140368024",
+      "title": "Специалист операционного отдела",
+      "employer": "Модульбанк",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Операционная поддержка клиентов, продукты/тарифы и передача обращения.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    },
+    {
+      "id": "141125729",
+      "url": "https://kanash.hh.ru/vacancy/141125729",
+      "title": "Специалист удаленной поддержки",
+      "employer": "Банк ВТБ (ПАО), Сеть и контакт-центр",
+      "employer_type": "bank brand",
+      "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+      "corpus": "sources/current-product-vacancies.json",
+      "description_read_status": "full-description-read",
+      "posting_status": "published_no_archive_observed",
+      "application_status": "unknown",
+      "checked_date": "2026-12-29T11:41:02.954Z",
+      "requirement": "Удалённая поддержка через каналы обслуживания.",
+      "relationship": "adapted_practice",
+      "basis_cohort": "current_full_read"
+    }
+  ],
+  "suggested_sequence": [
+    [
+      "R01",
+      "R02",
+      "R09"
+    ],
+    [
+      "R03"
+    ],
+    [
+      "R04",
+      "R08"
+    ],
+    [
+      "R05",
+      "R06",
+      "R07"
+    ],
+    [
+      "R10",
+      "R11",
+      "R12",
+      "R13",
+      "R14",
+      "R15",
+      "R17"
+    ],
+    [
+      "R16"
+    ]
+  ],
+  "unchanged_existing_capabilities": [
+    "paired demo ledger and transfer idempotency",
+    "merchant bill keys and provider reconciliation",
+    "SQLite queue/inbox/delivery and retries",
+    "RBAC with scoped shops and fresh login",
+    "audit and risk review with two reviewers",
+    "rule-based anti-fraud and synthetic confusion matrix",
+    "forecast temporal validation and query-only assistant",
+    "PWA and browser error-state checks",
+    "backup/restore/drill with timing and backup-age metrics",
+    "workcases: linked ledger support, role-scoped handoff, mortgage checklist/expiry, card meeting issue, incident fix/verify/reopen",
+    "planning_lab: versioned training terms, loan preview/confirm, principal/interest schedule and repayments without money posting",
+    "shiftbook: payroll preview/submit/second-person approval, detailed revisioned sales/DQ report with stale-export check",
+    "receiver: demo partner event deduplication in transaction before acknowledgement"
+  ],
+  "updated_date": "2026-12-29",
+  "product_hypotheses": [
+    {
+      "id": "H01",
+      "title": "Сверка → расследование расхождения",
+      "existing": "compare уже формирует unknown/missing/разницы и версии, flags хранит решения; shiftbook имеет DQ-строки, support — обращения. Не создавать сверку заново.",
+      "extension": "Проверить сквозную навигацию от строки реестра к карточке расследования, владельцу, сроку, доказательству решения и повторной проверке; переиспользовать flags/workcases.",
+      "acceptance": "Один тестовый разрыв проходит обнаружение → назначение → решение → повторную сверку без второго флага при повторном входном реестре.",
+      "code": [
+        {
+          "path": "settlement.py",
+          "start_line": 512,
+          "end_line": 636,
+          "symbol": "registry_versions/compare",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L512-L636"
+        },
+        {
+          "path": "settlement.py",
+          "start_line": 657,
+          "end_line": 716,
+          "symbol": "risk decisions",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/settlement.py#L657-L716"
+        },
+        {
+          "path": "shiftbook.py",
+          "start_line": 379,
+          "end_line": 497,
+          "symbol": "report",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/shiftbook.py#L379-L497"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141141021",
+          "url": "https://hh.ru/vacancy/141141021",
+          "title": "Специалист направления сопровождения платежной системы ЮНИСТРИМ",
+          "employer": "ЮНИСТРИМ БАНК",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Ежедневная сверка, правильность проводок и расследования переводов.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R03",
+        "R05",
+        "R07"
+      ],
+      "status": "extension_hypothesis_not_confirmed_defect"
+    },
+    {
+      "id": "H02",
+      "title": "Объяснимые комиссии и проценты",
+      "existing": "merchant_finance уже хранит fee/held/rate и payout_versions, рассчитывает тариф и расхождение; planning_lab разделяет principal/interest в учебном графике.",
+      "extension": "Для выбранного учебного продукта сделать единую карточку основания суммы: правило, версия, дата действия, валюта и связь с исходной операцией. Не переносить корреспондентский учёт автоматически на merchant payout.",
+      "acceptance": "Контрольный пример воспроизводится по сохранённой версии; новая ставка не переписывает историю. Разные валюты не суммируются.",
+      "code": [
+        {
+          "path": "merchant_finance.py",
+          "start_line": 14,
+          "end_line": 112,
+          "symbol": "payout components/history",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/merchant_finance.py#L14-L112"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 228,
+          "end_line": 274,
+          "symbol": "principal/interest",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L228-L274"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140631027",
+          "url": "https://hh.ru/vacancy/140631027",
+          "title": "Главный экономист отдела расчетов по корреспондентским счетам (Расчетный центр)",
+          "employer": "АО Россельхозбанк, Головной офис",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Учёт основной суммы, комиссий и процентов в расчётных операциях.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R07",
+        "R16"
+      ],
+      "status": "conditional_domain_extension"
+    },
+    {
+      "id": "H03",
+      "title": "Связать учебную выдачу карты с жизненным циклом",
+      "existing": "В UI уже есть demo-карта, дизайн, заморозка и лимиты; workcases содержит встречу, документы и выдачу в её временном окне. Карточные таблицы этот модуль не меняет.",
+      "extension": "Если нужен симулятор выпуска, связать заявку, подготовку, выдачу и активацию одной учебной сущности с ролями. Производственная персонализация/процессинг не установлены.",
+      "acceptance": "Повтор подтверждения не выпускает вторую учебную карту; переходы согласованы с уже существующей выдачей и не меняют счёт или реальные карты.",
+      "code": [
+        {
+          "path": "public/card.js",
+          "start_line": 156,
+          "end_line": 182,
+          "symbol": "demo card",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/card.js#L156-L182"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 167,
+          "end_line": 169,
+          "symbol": "meeting kind",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L167-L169"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 620,
+          "end_line": 635,
+          "symbol": "issue checks",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L620-L635"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140319674",
+          "url": "https://almetyevsk.hh.ru/vacancy/140319674",
+          "title": "Ведущий специалист (банковские карты)",
+          "employer": "ЗЕНИТ, банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Подготовка, персонализация и контроль параметров выпуска карт.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R03",
+        "R10"
+      ],
+      "status": "optional_product_hypothesis"
+    },
+    {
+      "id": "H04",
+      "title": "Учебный каталог депозитных условий",
+      "existing": "workcases уже предлагает консультацию по вкладу; planning_lab реализует версионные учебные кредитные условия и immutable snapshot предложения. Полный депозитный каталог в просмотренных серверных модулях не установлен.",
+      "extension": "Только при продуктовой цели адаптировать существующую версионность к сроку/валюте/ставке вклада и согласованию индивидуальных условий. Это отдельная гипотеза, не найденный дефект.",
+      "acceptance": "Предложение хранит версию и даёт воспроизводимый расчёт; изменение каталога не меняет подтверждённый учебный результат, несовместимый preview требует нового подтверждения.",
+      "code": [
+        {
+          "path": "workcases.py",
+          "start_line": 192,
+          "end_line": 201,
+          "symbol": "deposit consultation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L192-L201"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 133,
+          "end_line": 176,
+          "symbol": "versioned terms",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L133-L176"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 311,
+          "end_line": 341,
+          "symbol": "snapshot confirmation",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L311-L341"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140978504",
+          "url": "https://hh.ru/vacancy/140978504",
+          "title": "Руководитель направления/Product Owner направления продукты привлечения (Депозиты ЮЛ, НСО)",
+          "employer": "АО Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Продукты привлечения, ставки, тарифы, договоры и индивидуальные условия.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R03",
+        "R10",
+        "R16"
+      ],
+      "status": "optional_product_hypothesis"
+    },
+    {
+      "id": "H05",
+      "title": "Развить учебный комплект документов до досье",
+      "existing": "workcases уже проверяет ипотечный checklist, срок подтверждения, возвращение на доработку, историю и права. planning_lab уже хранит график с версиями. Не предлагать эти функции с нуля.",
+      "extension": "Связать тип/период/получение/проверку каждого учебного документа с зафиксированным решением и планом последующих контрольных событий; сначала выбрать ипотеку либо ЮЛ как отдельный сценарий.",
+      "acceptance": "Решение указывает рассмотренные версии; истёкший документ требует новой проверки; будущий мониторинг не исчезает от одного статуса «одобрено».",
+      "code": [
+        {
+          "path": "workcases.py",
+          "start_line": 101,
+          "end_line": 116,
+          "symbol": "checklists",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L101-L116"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 335,
+          "end_line": 419,
+          "symbol": "missing/history/check_docs",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L335-L419"
+        },
+        {
+          "path": "planning_lab.py",
+          "start_line": 311,
+          "end_line": 381,
+          "symbol": "training loan",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/planning_lab.py#L311-L381"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "141031520",
+          "url": "https://magnitogorsk.hh.ru/vacancy/141031520",
+          "title": "Кредитный аналитик (Старший экономист по кредитованию юр.лиц)",
+          "employer": "ПАО ЧЕЛИНДБАНК",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Кредитное досье ЮЛ/ИП, анализ и мониторинг в течение срока.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "140891084",
+          "url": "https://novokuznetsk.hh.ru/vacancy/140891084",
+          "title": "Главный кредитный эксперт Центра ипотечного кредитования",
+          "employer": "АО Азиатско-Тихоокеанский Банк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Подготовка ипотечной сделки и проверка документов после одобрения.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R03",
+        "R10",
+        "R16"
+      ],
+      "status": "optional_product_hypothesis"
+    },
+    {
+      "id": "H06",
+      "title": "Единая помощь из контекста операции",
+      "existing": "support.create уже связывает обращение с bill; workcases support/diagnostic связаны с ledger tx, поддерживают chat/phone/office и историю. Новая поддержка/новая привязка к переводам не нужна.",
+      "extension": "Проверить понятный переход из операции в существующий контур помощи и обратно, применимость подсказки по статусу и версии справки. Связь с личным entries не установлена и рассматривается отдельно.",
+      "acceptance": "В выбранном bill/tx сценарии пользователь видит тот же номер и контекст после передачи; оператор не получает чужие данные, ответ ссылается на применимую справку.",
+      "code": [
+        {
+          "path": "support.py",
+          "start_line": 61,
+          "end_line": 153,
+          "symbol": "bill ticket/draft/details",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/support.py#L61-L153"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 17,
+          "end_line": 38,
+          "symbol": "ledger link/history",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L17-L38"
+        },
+        {
+          "path": "workcases.py",
+          "start_line": 130,
+          "end_line": 151,
+          "symbol": "support/diagnostic",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/workcases.py#L130-L151"
+        },
+        {
+          "path": "public/workcases.js",
+          "start_line": 1,
+          "end_line": 4,
+          "symbol": "tx context",
+          "permalink": "https://github.com/andrk774/mango-bank/blob/6ec4c8cdfdee7c84ec1bb8ce9f8d7d68523b49e5/public/workcases.js#L1-L4"
+        }
+      ],
+      "vacancies": [
+        {
+          "id": "140368024",
+          "url": "https://kostroma.hh.ru/vacancy/140368024",
+          "title": "Специалист операционного отдела",
+          "employer": "Модульбанк",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Операционная поддержка клиентов, продукты/тарифы и передача обращения.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        },
+        {
+          "id": "141125729",
+          "url": "https://kanash.hh.ru/vacancy/141125729",
+          "title": "Специалист удаленной поддержки",
+          "employer": "Банк ВТБ (ПАО), Сеть и контакт-центр",
+          "employer_type": "bank brand",
+          "classification_note": "Банк по работодателю и прочитанному описанию; лицензия не проверялась.",
+          "corpus": "sources/current-product-vacancies.json",
+          "description_read_status": "full-description-read",
+          "posting_status": "published_no_archive_observed",
+          "application_status": "unknown",
+          "checked_date": "2026-12-29T11:41:02.954Z",
+          "requirement": "Удалённая поддержка через каналы обслуживания.",
+          "relationship": "adapted_practice",
+          "basis_cohort": "current_full_read"
+        }
+      ],
+      "depends_on": [
+        "R03",
+        "R13",
+        "R14"
+      ],
+      "status": "extension_hypothesis_not_confirmed_defect"
+    }
+  ]
+}

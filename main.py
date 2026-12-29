@@ -25,6 +25,7 @@ import handbook
 import identity
 import insights
 import journal
+import operational_assurance
 import operations
 import payment_prefs
 import payments
@@ -70,6 +71,7 @@ for routes in (
     business.router,
     connectors.router,
     operations.router,
+    operational_assurance.router,
     planning.router,
     tg.router,
     transfer_schedules.router,
@@ -118,6 +120,9 @@ async def guard(req, call_next):
         "default-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; style-src 'self'; connect-src 'self'"
     )
     return resp
+
+
+app.middleware("http")(operational_assurance.observe)
 
 
 @app.exception_handler(ValueError)
@@ -613,6 +618,16 @@ class Entry(Input):
     amount: int = Field(strict=True, ge=-1000000000, le=1000000000)
 
 
+class CreateEntry(Entry):
+    key: str | None = Field(
+        default=None,
+        min_length=16,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="Owner-scoped create key. Same normalized body replays the original id, even after deletion. Retained indefinitely; omit only for legacy independent creates.",
+    )
+
+
 def normalize(e):
     if not e.amount:
         s.error("Нужна ненулевая сумма")
@@ -650,10 +665,11 @@ def edit_entry(req: Request, id: int, d: Entry):
 
 
 @app.post("/api/entries")
-def add(req: Request, d: Entry):
+def add(req: Request, d: CreateEntry):
+    import entry_replay
+
     with s.db(True) as c:
-        entry_id = insert(c, s.user(c, req), normalize(d))
-    return {"ok": True, "id": entry_id}
+        return entry_replay.create(c, s.user(c, req), normalize(d), d.key, insert)
 
 
 @app.post("/api/entries/{id}/delete")

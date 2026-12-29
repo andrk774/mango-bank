@@ -243,11 +243,15 @@ function payCheck() {
   </svg>`;
 }
 
-async function payRecord(entry) {
+// Pending payloads live only with their dialog; never put journal text in storage.
+const payRetries = new WeakMap();
+
+async function payRecord(entry, personal = false) {
   const form = $("#action");
   const edit = form.querySelector("[data-act=payEdit]");
   const progress = form.querySelector("[role=status]");
-  edit.disabled = true;
+  const actor = data.user.name, scope = data.owner;
+  if (edit) edit.disabled = true;
   progress.textContent = "Ждём подтверждения записи…";
   form.querySelector("[role=alert]").textContent = "";
   let result;
@@ -257,28 +261,39 @@ async function payRecord(entry) {
     if (!data) throw error; // api() returned to sign-in.
     if (!form.isConnected || !modal.open) return;
     if (error.status >= 400 && error.status < 500 && error.status !== 408) {
-      edit.disabled = false;
+      if (edit) edit.disabled = false;
       progress.textContent = "";
       throw error;
     }
     // A lost response can follow a committed write. Never repeat it automatically.
   }
-  if (!form.isConnected || !modal.open) return;
-  const summary = `<b>${esc(entry.title)} · ${rub(-entry.amount, true)}</b>
+  if (!form.isConnected || !modal.open || actor !== data?.user.name || scope !== data?.owner) return;
+  const summary = `<b>${esc(entry.title)} · ${rub(personal ? entry.amount : -entry.amount, true)}</b>
     <small>${date(entry.day)} · Личный журнал</small>`;
   if (result?.ok === true && Number.isSafeInteger(result.id) && result.id > 0) {
     month = entry.day.slice(0, 7);
+    if (result.deleted === true) {
+      dialog("Запись уже удалена", summary +
+        "<p>Эта запись была сохранена, а затем удалена. Повторное подтверждение не создаёт её заново.</p>" +
+        btn("budget", "Открыть финансы", "ChartPie", "primary"));
+      return;
+    }
+    if (personal) return changed("Запись сохранена");
     dialog("Расход записан", payCheck() + summary +
       btn("payJournal", "Открыть запись", "ReceiptText", "primary", result.id) +
       btn("budget", "Открыть финансы", "ChartPie", "secondary"));
   } else {
     const filters = {
-      q: entry.title, start: entry.day, end: entry.day, direction: "debit",
-      minimum: -entry.amount, maximum: -entry.amount,
+      q: entry.title, start: entry.day, end: entry.day,
+      direction: entry.amount < 0 ? "debit" : "credit",
+      minimum: Math.abs(entry.amount), maximum: Math.abs(entry.amount),
     };
     dialog("Статус записи неизвестен", summary +
-      "<p>Сервер не подтвердил запись. Проверьте личный журнал, прежде чем повторять действие.</p>" +
-      btn("payLookup", "Проверить статус в журнале", "Search", "primary", JSON.stringify(filters)));
+      "<p>Сервер не подтвердил запись. Можно отправить ту же запись повторно: уже сохранённая не добавится второй раз.</p>" +
+      btn("payRetry", "Подтвердить запись повторно", "RefreshCw", "primary") +
+      btn("payLookup", "Проверить статус в журнале", "Search", "secondary", JSON.stringify(filters)) +
+      '<small class="pay-progress" role="status"></small>');
+    payRetries.set($("#action [data-act=payRetry]"), {entry, personal, actor, scope});
   }
 }
 
@@ -295,16 +310,17 @@ function payServiceForm(id, draft = {}) {
       const cents = money(d.amount);
       const note = d.note.trim();
       const bill = { amount: cents, note };
+      const entry = {
+        day: data.today, title: p.name + (note ? " · " + note : ""),
+        category: p.category, amount: -cents, key: key(),
+      };
       dialog("Проверка платежа",
         `<h1>${rub(cents, true)}</h1><b>${esc(p.name)}</b><p>${esc(note)}</p>` +
         item("Комиссия", "0 ₽") + item("Итого", rub(cents, true)) +
         "<p>В личном журнале появится расход за сегодня. Баланс демо-счёта не изменится.</p>" +
         btn("payEdit", "Изменить", "Pencil", "secondary") +
         '<small class="pay-progress" role="status"></small>',
-        "Записать расход", () => payRecord({
-          day: data.today, title: p.name + (note ? " · " + note : ""),
-          category: p.category, amount: -cents,
-        }));
+        "Записать расход", () => payRecord(entry));
       $("dialog [data-act=payEdit]").addEventListener("click", e => {
         e.stopPropagation();
         payServiceForm(id, bill);
@@ -391,6 +407,12 @@ async function paymentAction(action, id, button) {
     }
     case "payService":
       return payServiceForm(id);
+    case "payRetry": {
+      const pending = payRetries.get(button);
+      if (!pending || pending.actor !== data.user.name || pending.scope !== data.owner)
+        throw Error("Контекст изменился. Откройте журнал заново.");
+      return payRecord(pending.entry, pending.personal);
+    }
     case "payJournal": {
       const result = await findOperations({source: "entries", exact: id, literal: true});
       if (!button.isConnected || !modal.open) return;

@@ -105,6 +105,8 @@ def draft(topic, status):
 
 @router.get("/api/support/{tid}")
 def details(req: Request, tid: int):
+    from quality_benchmarks import support_guidance
+
     with s.db() as c:
         n = s.user(c, req)
         t = ticket(c, n, tid)
@@ -147,6 +149,11 @@ def details(req: Request, tid: int):
             required=["request"] + (["receipt"] if bill else []),
             draft=(
                 draft(t["topic"], bill["status"] if bill else None)
+                if n == t["assignee"]
+                else None
+            ),
+            draft_source=(
+                support_guidance(t["topic"], bill["status"] if bill else None)
                 if n == t["assignee"]
                 else None
             ),

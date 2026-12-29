@@ -1,0 +1,3 @@
+# Isolated tooling environment; not a runtime dependency.
+# The workflow uses --strict: unresolved packages must not look like a clean audit.
+pip-audit==2.10.1

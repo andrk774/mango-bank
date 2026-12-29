@@ -225,6 +225,9 @@ class MerchantAssurances(Lab):
     def test_offline_sale_uses_no_network(self):
         with (
             patch.dict(os.environ, PAYMENT_MODE="offline"),
+            # Start the persistent ASGI portal before denying socket connects.
+            # Windows creates an internal loopback socketpair for its event loop.
+            self.a,
             patch.object(
                 socket.socket, "connect", side_effect=AssertionError("No network")
             ) as connect,

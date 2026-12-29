@@ -734,8 +734,16 @@ async function showThread(id) {
             ? "<p>Локальная подсказка — " +
               esc(t.draft) +
               "</p>" +
+              (t.draft_source
+                ? '<small>' + esc(t.draft_source.source_name) +
+                  ' · версия ' + esc(t.draft_source.version.slice(0, 12)) +
+                  (t.draft_source.status
+                    ? ' · для текущего состояния «' + esc(states[t.draft_source.status] || t.draft_source.status) + '»'
+                    : ' · без привязанного статуса оплаты') +
+                  '. История статуса на прошлую дату не проверяется.</small>'
+                : '') +
               choose("draft", "Вставить черновик", id)
-            : "") +
+            : (t.draft_source && !t.draft_source.available ? '<p>Для этой темы нет применимой подсказки.</p>' : "")) +
           textarea("body", "Сообщение без секретов") +
           selectBox(
             "Канал",
