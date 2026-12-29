@@ -35,4 +35,26 @@
       ? " · Последняя сверка " +
         new Date(bill.checked * 1000).toLocaleString("ru-RU")
       : " · Сверка ещё не завершена");
+  if (["refunded", "partial_refund"].includes(bill.status)) {
+    const format = (value) =>
+      value == null
+        ? "требуется сверка"
+        : (value / 100).toLocaleString("ru-RU", {
+            style: "currency",
+            currency: "RUB",
+          });
+    const list = document.createElement("dl");
+    for (const [label, value] of [
+      ["Исходная сумма", bill.amount],
+      ["Подтверждённый возврат", bill.refund],
+      ["Остаток после возврата", bill.net],
+    ]) {
+      const dt = document.createElement("dt"),
+        dd = document.createElement("dd");
+      dt.textContent = label;
+      dd.textContent = format(value);
+      list.append(dt, dd);
+    }
+    document.querySelector("main p").after(list);
+  }
 })().catch(() => {});

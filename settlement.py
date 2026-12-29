@@ -14,7 +14,7 @@ from pydantic import Field
 
 import payments as pay
 import store as s
-from controls import Input, event, rows, shop
+from controls import Input, event, rows, shop, shops
 
 router = APIRouter()
 ALLOWED = {
@@ -35,7 +35,16 @@ RULES = {
     "transition": 1,
     "store": 1,
     "identity": 1,
+    "late_refund": 1,
 }
+CRITICAL = {"mismatch", "amount", "transition", "store", "identity", "late_refund"}
+
+
+def used(c, owner, actor, role):
+    c.execute(
+        "INSERT OR REPLACE INTO shop_usage VALUES(?,?,?,?)",
+        (owner, actor, role, s.now()),
+    )
 
 
 def evaluate(rule, version, inputs):
@@ -55,10 +64,63 @@ def flag(c, bid, rule, signal, inputs=None):
         inputs = {"mismatch": signal}
     if not evaluate(rule, RULES[rule], inputs):
         return
+    encoded = json.dumps(inputs, sort_keys=True)
+    case = c.execute(
+        "SELECT * FROM flags WHERE bill=? AND rule=? AND version=?",
+        (bid, rule, RULES[rule]),
+    ).fetchone()
+    if not case:
+        c.execute(
+            "INSERT INTO flags(bill,rule,version,evidence,inputs,opened) VALUES(?,?,?,?,?,?)",
+            (bid, rule, RULES[rule], signal, encoded, s.now()),
+        )
+    elif rule in CRITICAL and (
+        case["decision"] in ("dismiss", "resolved") or encoded != case["inputs"]
+    ):
+        if encoded == case["inputs"] and signal.startswith("Реестр · "):
+            return
+        if (
+            case["decision"] in ("dismiss", "resolved")
+            and not c.execute(
+                "SELECT 1 FROM risk_history WHERE flag=?", (case["id"],)
+            ).fetchone()
+        ):
+            # Keep the decision on a case that predates the history table.
+            c.execute(
+                """INSERT INTO risk_history(flag,opened,evidence,inputs,decision,reviewer)
+                   SELECT id,opened,evidence,inputs,decision,reviewer FROM flags WHERE id=?""",
+                (case["id"],),
+            )
+        # An earlier decision or first vote must never release a new discrepancy.
+        c.execute("DELETE FROM risk_votes WHERE flag=?", (case["id"],))
+        c.execute(
+            """UPDATE flags SET decision=NULL,reviewer=NULL,evidence=?,inputs=?,opened=?
+               WHERE id=?""",
+            (signal, encoded, s.now(), case["id"]),
+        )
+
+
+def confirmed_refund(c, current, status, previous, cumulative):
+    if status not in {"partial_refund", "refunded"}:
+        return
+    if status == "refunded":
+        cumulative = current["amount"]
+    if status == current["status"] and (cumulative is None or previous == cumulative):
+        return
+    bid = current["id"]
     c.execute(
-        "INSERT OR IGNORE INTO flags(bill,rule,version,evidence,inputs,opened) VALUES(?,?,?,?,?,?)",
-        (bid, rule, RULES[rule], signal, json.dumps(inputs), s.now()),
+        "INSERT INTO refund_changes(bill,at,amount,cumulative) VALUES(?,?,?,?)",
+        (
+            bid,
+            s.now(),
+            cumulative - (previous or 0) if cumulative else None,
+            cumulative,
+        ),
     )
+    issued = c.execute("SELECT number FROM fulfillment WHERE bill=?", (bid,)).fetchone()
+    if issued:
+        signal = f"Возврат после выдачи № {issued[0]}"
+        flag(c, bid, "late_refund", signal, {"mismatch": signal, "total": cumulative})
 
 
 def log(c, b, stage, actor="worker"):
@@ -210,6 +272,15 @@ def verify(bid, req=None, remote=""):
             (s.now() + 90, lease, bid),
         )
         log(c, b, "check.start", actor)
+        if req:
+            used(c, p["name"], actor, "check")
+        # Freeze the exact set before the request. A notification can arrive
+        # during the provider read, even within the same UTC second.
+        hints = c.execute(
+            """SELECT i.ref FROM inbox i LEFT JOIN refund_checks r USING(bill,kind,ref)
+               WHERE i.bill=? AND i.kind='refund.succeeded' AND r.checked IS NULL""",
+            (bid,),
+        ).fetchall()
     failure = None
     started = time.monotonic_ns()
     try:
@@ -247,11 +318,12 @@ def verify(bid, req=None, remote=""):
                 (bid, b["gateway"], b["store"], b["remote"]),
             ).fetchone():
                 failure = "identity"
+        if not failure:
+            prior = c.execute("SELECT refund FROM sales WHERE id=?", (bid,)).fetchone()[
+                0
+            ]
         if not failure and "_refund" in b:
-            prior = c.execute(
-                "SELECT amount FROM refunds WHERE bill=?", (bid,)
-            ).fetchone()
-            if prior and prior[0] > b["_refund"]:
+            if prior and prior > b["_refund"]:
                 failure = "mismatch"
             else:
                 c.execute(
@@ -259,6 +331,19 @@ def verify(bid, req=None, remote=""):
                     (bid, b["_refund"]),
                 )
         if not failure:
+            confirmed_refund(c, current, status, prior, b.get("_refund"))
+            for hint in hints:
+                c.execute(
+                    """INSERT OR IGNORE INTO refund_checks
+                       SELECT bill,kind,ref,? FROM inbox
+                       WHERE bill=? AND kind='refund.succeeded' AND ref=?""",
+                    (s.now(), bid, hint[0]),
+                )
+                c.execute(
+                    """UPDATE inbox SET delivered=coalesce(delivered,?)
+                       WHERE bill=? AND kind='refund.succeeded' AND ref=?""",
+                    (s.now(), bid, hint[0]),
+                )
             c.execute("UPDATE bills SET remote=? WHERE id=?", (b["remote"], bid))
             if current["status"] != status:
                 mark(c, b, status, actor)
@@ -377,7 +462,7 @@ async def worker():
 
 
 @router.post("/api/bills/{bid}/open")
-def open_payment(req: Request, bid: str):
+def open_payment(req: Request, bid: str, copy: bool = False):
     with s.db(True) as c:
         n = s.user(c, req)
         p, _ = shop(c, n, "issue", req=req)
@@ -393,15 +478,18 @@ def open_payment(req: Request, bid: str):
             s.error("Оплата недоступна", 404)
         if pay.enabled(c, p).get(b["gateway"], ())[:2] != (b["mode"], b["store"]):
             s.error("Профиль изменился", 409)
-        record(c, b, "opened")
+        if not copy:
+            record(c, b, "opened")
+        log(c, b, "link.copy" if copy else "link.open", n)
         return {"url": b["url"]}
 
 
 class StatementRow(Input):
     order: str = Field(pattern="^[a-f0-9]{32}$")
-    remote: str = Field(max_length=64)
-    shop: str = Field(max_length=80)
-    amount: int = Field(strict=True, gt=0)
+    remote: str = Field(pattern=r"^[a-zA-Z0-9_-]{0,64}$")
+    shop: str = Field(pattern=r"^[a-zA-Z0-9_.-]{1,80}$")
+    amount: int = Field(strict=True, gt=0, le=100000000)
+    refund: int | None = Field(default=None, strict=True, ge=0, le=100000000)
     currency: str = Field(max_length=3)
     status: Literal["paid", "cancelled", "refunded", "partial_refund", "pending"]
 
@@ -409,54 +497,152 @@ class StatementRow(Input):
 class Statement(Input):
     provider: Literal["tbank", "yookassa"]
     mode: Literal["test", "live"]
-    lines: list[StatementRow] = Field(min_length=1, max_length=500)
+    lines: list[StatementRow] = Field(max_length=500)
+    day: dt.date | None = None
+    offset_minutes: int = Field(default=0, strict=True, ge=-720, le=840)
+    complete: bool = Field(default=False, strict=True)
+    declared_count: int | None = Field(default=None, ge=0, strict=True)
+    declared_total: int | None = Field(default=None, ge=0, strict=True)
+
+
+def registry_versions(c, owner, d, store):
+    scope = (owner, d.provider, d.mode, store, str(d.day), d.offset_minutes)
+    row = c.execute(
+        """SELECT fingerprints FROM shop_registers WHERE owner=? AND provider=?
+           AND mode=? AND shop=? AND day=? AND offset_minutes=? ORDER BY id DESC LIMIT 1""",
+        scope,
+    ).fetchone()
+    before = json.loads(row[0]) if row else {}
+    after = {x.order: s.digest(x.model_dump_json()) for x in d.lines}
+    if not row or before != after:
+        c.execute(
+            "INSERT INTO shop_registers VALUES(NULL,?,?,?,?,?,?,?,?)",
+            (*scope, json.dumps(after), s.now()),
+        )
+    if row:
+        return dict(
+            added=sorted(after.keys() - before.keys()),
+            removed=sorted(before.keys() - after.keys()),
+            changed=sorted(
+                k for k in before.keys() & after.keys() if before[k] != after[k]
+            ),
+        )
 
 
 @router.post("/api/registry")
 def compare(req: Request, d: Statement):
+    if (not d.lines or d.complete or d.offset_minutes) and not d.day:
+        s.error("Для полного или пустого реестра укажите день")
+    count = len(d.lines)
+    total = sum(x.amount for x in d.lines)
+    incomplete = d.declared_count not in (None, count) or d.declared_total not in (
+        None,
+        total,
+    )
+    result = []
+    seen = set()
     with s.db(True) as c:
         n = s.user(c, req)
         p, _ = shop(c, n, "check", req=req)
         cfg = pay.enabled(c, p).get(d.provider)
         if not cfg or cfg[0] != d.mode:
             s.error("Нет такого подключения", 409)
-        result = []
-        seen = set()
+        scope = (p["name"], d.provider, d.mode, cfg[1])
         for x in d.lines:
-            b = c.execute(
-                "SELECT * FROM bills WHERE id=? AND name=? AND gateway=? AND mode=? AND store=?",
-                (x.order, p["name"], d.provider, d.mode, cfg[1]),
-            ).fetchone()
-            if not b:
-                s.error("Счёт не найден", 404)
             if x.order in seen:
                 s.error("Дублирующийся заказ")
             seen.add(x.order)
-            mismatches = [
-                k
-                for k, v in {
-                    "currency": "RUB",
-                    "shop": b["store"],
-                    "amount": b["amount"],
-                    "remote": b["remote"],
-                    "status": b["status"],
-                }.items()
-                if getattr(x, k) != v
-            ]
-            if mismatches:
-                flag(c, x.order, "mismatch", "Реестр · " + ", ".join(mismatches))
-            result.append(dict(order=x.order, issues=mismatches))
+            b = c.execute(
+                "SELECT * FROM sales WHERE id=? AND name=? AND gateway=? AND mode=? AND store=?",
+                (x.order, *scope),
+            ).fetchone()
+            if not b:
+                result.append(dict(order=x.order, issues=["unknown"], differences={}))
+                continue
+            expected = dict(
+                currency="RUB",
+                shop=b["store"],
+                amount=b["amount"],
+                remote=b["remote"],
+                status=b["status"],
+            )
+            if x.refund is not None or x.status in ("partial_refund", "refunded"):
+                expected["refund"] = b["refund"]
+            differences = {}
+            for key, value in expected.items():
+                actual = getattr(x, key)
+                if value != actual or key == "refund" and value is None:
+                    diff = dict(expected=value, actual=actual)
+                    if key in ("amount", "refund") and None not in (actual, value):
+                        diff["delta"] = actual - value
+                    differences[key] = diff
+            if differences:
+                signal = "Реестр · " + ", ".join(differences)
+                flag(
+                    c,
+                    x.order,
+                    "mismatch",
+                    signal,
+                    dict(mismatch=signal, differences=differences),
+                )
+            result.append(
+                dict(order=x.order, issues=list(differences), differences=differences)
+            )
+        if d.complete and not incomplete:
+            start = (
+                int(
+                    dt.datetime.combine(
+                        d.day, dt.time(), tzinfo=dt.timezone.utc
+                    ).timestamp()
+                )
+                - 60 * d.offset_minutes
+            )
+            for (bid,) in c.execute(
+                """SELECT id FROM sales WHERE name=? AND gateway=? AND mode=? AND store=?
+                   AND paid>=? AND paid<? AND status IN ('paid','partial_refund','refunded')
+                   ORDER BY paid,id""",
+                (*scope, start, start + 86400),
+            ):
+                if bid not in seen:
+                    result.append(dict(order=bid, issues=["missing"], differences={}))
+                    flag(c, bid, "mismatch", "Нет в полном реестре за " + str(d.day))
         fingerprint = s.digest(d.model_dump_json() + json.dumps(result))
         if c.execute(
             "INSERT OR IGNORE INTO registers VALUES(?,?,?)",
             (p["name"], fingerprint, json.dumps(result)),
         ).rowcount:
             event(c, n, "registry.checked", fingerprint[:12], d.mode)
+        used(c, p["name"], n, "check")
+        if d.day or d.declared_count is not None or d.declared_total is not None:
+            return dict(
+                rows=result,
+                count=count,
+                total=total,
+                incomplete=incomplete,
+                revisions=(
+                    registry_versions(c, p["name"], d, cfg[1])
+                    if d.day and not incomplete
+                    else None
+                ),
+            )
         return result
 
 
 class Verdict(Input):
     reason: Literal["review", "dismiss", "escalate", "resolved"]
+    revision: str = Field(default="", max_length=64)
+
+
+def risk_revision(c, f):
+    latest = c.execute(
+        "SELECT max(id) FROM risk_history WHERE flag=?", (f["id"],)
+    ).fetchone()[0]
+    return s.digest(
+        json.dumps(
+            [f[k] for k in ("id", "opened", "inputs", "decision", "reviewer")]
+            + [latest]
+        )
+    )
 
 
 @router.post("/api/risk/{fid}")
@@ -464,17 +650,62 @@ def decide(req: Request, fid: int, d: Verdict):
     with s.db(True) as c:
         n = s.user(c, req)
         p, _ = shop(c, n, "check", req=req)
-        row = c.execute(
-            "SELECT b.* FROM flags f JOIN bills b ON b.id=f.bill WHERE f.id=? AND b.name=?",
+        f = c.execute(
+            """SELECT f.*,b.mode,b.id AS bid FROM flags f JOIN bills b ON b.id=f.bill
+               WHERE f.id=? AND b.name=?""",
             (fid, p["name"]),
         ).fetchone()
-        if not row:
+        if not f:
             s.error("Сигнал не найден", 404)
+        if f["decision"] in ("resolved", "dismiss"):
+            s.error("Проверка уже закрыта", 409)
+        if d.revision and d.revision != risk_revision(c, f):
+            s.error("Материалы сигнала изменились. Проверьте решение ещё раз.", 409)
+        assigned = f["reviewer"]
+        if (
+            assigned
+            and "check" not in shops(c, assigned).get(p["name"], (None, set()))[1]
+        ):
+            c.execute("DELETE FROM risk_votes WHERE flag=?", (fid,))
+            assigned = None
+        pending = c.execute("SELECT * FROM risk_votes WHERE flag=?", (fid,)).fetchone()
+        closing = d.reason in ("dismiss", "resolved")
+        if pending:
+            if pending["actor"] == n or pending["decision"] != d.reason:
+                s.error("Нужно совпадающее решение другого проверяющего", 409)
+            c.execute("DELETE FROM risk_votes WHERE flag=?", (fid,))
+        elif f["decision"] == "review" and assigned and assigned != n:
+            s.error("Сигнал уже взят в работу", 409)
+        used(c, p["name"], n, "check")
+        if closing and not pending and f["rule"] in CRITICAL:
+            c.execute(
+                "INSERT INTO risk_votes VALUES(?,?,?,?)", (fid, n, d.reason, s.now())
+            )
+            c.execute(
+                "UPDATE flags SET decision='review',reviewer=? WHERE id=?", (n, fid)
+            )
+            event(c, n, f"risk.{fid}.propose.{d.reason}", f["bill"], f["mode"])
+            return {"ok": True, "pending": True}
+        if closing:
+            c.execute(
+                """INSERT INTO risk_history(flag,opened,closed,evidence,inputs,decision,reviewer,first_reviewer)
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    fid,
+                    f["opened"],
+                    s.now(),
+                    f["evidence"],
+                    f["inputs"],
+                    d.reason,
+                    n,
+                    pending["actor"] if pending else None,
+                ),
+            )
         c.execute(
             "UPDATE flags SET decision=?,reviewer=? WHERE id=?", (d.reason, n, fid)
         )
-        log(c, row, "risk." + str(fid) + "." + d.reason, n)
-        return {"ok": True}
+        event(c, n, f"risk.{fid}.{d.reason}", f["bill"], f["mode"])
+        return {"ok": True, "pending": False}
 
 
 @router.get("/api/risk/{fid}/replay")
@@ -487,14 +718,29 @@ def replay(req: Request, fid: int):
         ).fetchone()
         if not f:
             s.error("Сигнал не найден", 404)
+        history = rows(
+            c,
+            """SELECT opened,closed,evidence,inputs,decision,reviewer,first_reviewer
+                              FROM risk_history WHERE flag=? ORDER BY id DESC""",
+            fid,
+        )
+        for entry in history:
+            entry["differences"] = json.loads(entry.pop("inputs")).get(
+                "differences", {}
+            )
+        inputs = json.loads(f["inputs"])
         return dict(
             rule=f["rule"],
             version=f["version"],
-            match=evaluate(f["rule"], f["version"], json.loads(f["inputs"])),
+            match=evaluate(f["rule"], f["version"], inputs),
+            differences=inputs.get("differences", {}),
+            history=history,
+            revision=risk_revision(c, f),
+            critical=f["rule"] in CRITICAL,
         )
 
 
-def report(c, p, day):
+def report(c, p, day, caps):
     owner = p["name"]
     start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.timezone.utc).timestamp())
     return dict(
@@ -513,23 +759,87 @@ def report(c, p, day):
             "SELECT gateway,mode,store,event,count(*) count FROM funnel f JOIN bills b ON b.id=f.bill WHERE name=? GROUP BY 1,2,3,4",
             owner,
         ),
-        signals=rows(
+        refunds=rows(
             c,
-            "SELECT f.id,f.rule,f.version,f.bill,f.decision,f.evidence,f.opened FROM flags f JOIN bills b ON b.id=f.bill WHERE b.name=? ORDER BY f.id DESC LIMIT 100",
+            """SELECT gateway,mode,store,count(*) count,sum(r.amount) total,sum(r.amount IS NULL) unknown
+               FROM refund_changes r JOIN bills b ON b.id=r.bill
+               WHERE b.name=? AND r.at>=? AND r.at<? GROUP BY 1,2,3""",
+            owner,
+            start,
+            start + 86400,
+        ),
+        cohorts=rows(
+            c,
+            """SELECT date(created,'unixepoch','-6 days','weekday 1') week,gateway,mode,
+                      count(*) count,sum(status IN ('paid','partial_refund','refunded')) paid
+               FROM bills WHERE name=? GROUP BY 1,2,3 ORDER BY week DESC LIMIT 52""",
             owner,
         ),
-        alerts=rows(
-            c, "SELECT * FROM alerts WHERE owner=? ORDER BY id DESC LIMIT 50", owner
+        delays=(
+            rows(
+                c,
+                """SELECT b.mode,b.gateway,
+               CASE WHEN b.remote IS NULL THEN 'Нет номера у провайдера'
+                    WHEN j.failures>0 THEN 'Ошибка сверки' ELSE 'Ждём ответа' END reason,
+               CASE WHEN ?-b.created<900 THEN 'До 15 минут'
+                    WHEN ?-b.created<3600 THEN '15–59 минут' ELSE 'Час и более' END age,
+               count(*) count,sum(b.amount) total FROM bills b LEFT JOIN checks j ON b.id=j.bill
+               WHERE b.name=? AND b.status IN ('unknown','pending') AND b.gateway!='demo'
+               GROUP BY 1,2,3,4""",
+                s.now(),
+                s.now(),
+                owner,
+            )
+            if "check" in caps
+            else []
         ),
-        queue=rows(
-            c,
-            """SELECT b.id,b.gateway,b.mode,j.due,j.tries,j.failures,j.checked,? - b.created age FROM bills b JOIN checks j ON b.id=j.bill WHERE b.name=? AND b.status IN ('unknown','pending') AND b.gateway!='demo' ORDER BY b.created LIMIT 100""",
-            s.now(),
-            owner,
+        paid=(
+            rows(
+                c,
+                """SELECT b.id,b.title,b.gateway,b.mode,b.paid,b.checked FROM sales b
+               WHERE b.name=? AND b.status='paid' AND b.mode='test'
+               ORDER BY b.checked,b.id LIMIT 50""",
+                owner,
+            )
+            if "check" in caps
+            else []
         ),
-        traces=rows(
-            c,
-            "SELECT a.at,a.event,a.ref,a.environment FROM audit a JOIN bills b ON b.id=a.ref WHERE b.name=? ORDER BY a.id DESC LIMIT 100",
-            owner,
+        signals=(
+            rows(
+                c,
+                """SELECT f.id,f.rule,f.version,f.bill,f.decision,f.evidence,f.opened,f.reviewer,
+                      v.decision proposed FROM flags f JOIN bills b ON b.id=f.bill
+               LEFT JOIN risk_votes v ON v.flag=f.id WHERE b.name=?
+               ORDER BY coalesce(f.decision IN ('dismiss','resolved'),0),f.opened DESC,f.id DESC LIMIT 100""",
+                owner,
+            )
+            if "check" in caps
+            else []
+        ),
+        alerts=(
+            rows(
+                c, "SELECT * FROM alerts WHERE owner=? ORDER BY id DESC LIMIT 50", owner
+            )
+            if "check" in caps
+            else []
+        ),
+        queue=(
+            rows(
+                c,
+                """SELECT b.id,b.gateway,b.mode,j.due,j.tries,j.failures,j.checked,? - b.created age FROM bills b JOIN checks j ON b.id=j.bill WHERE b.name=? AND b.status IN ('unknown','pending') AND b.gateway!='demo' ORDER BY b.created LIMIT 100""",
+                s.now(),
+                owner,
+            )
+            if "check" in caps
+            else []
+        ),
+        traces=(
+            rows(
+                c,
+                "SELECT a.at,a.event,a.ref,a.environment FROM audit a JOIN bills b ON b.id=a.ref WHERE b.name=? ORDER BY a.id DESC LIMIT 100",
+                owner,
+            )
+            if "check" in caps
+            else []
         ),
     )

@@ -43,7 +43,12 @@ class Household(Lab):
             "entries",
             **{k: v for k, v in self.row.items() if k != "key"} | {"title": "Секрет"},
         )
-        self.post(self.a, self.path + "/entries", **self.row)
+        self.post(
+            self.a,
+            self.path + "/entries",
+            audience=self.a.get(self.url).json()["audience"],
+            **self.row,
+        )
         ticket = self.invite()
         self.assertEqual(self.b.get("/api/state").json()["family_invites"], 1)
         self.assertEqual(self.respond(ticket, other).status_code, 404)
@@ -76,7 +81,12 @@ class Household(Lab):
         self.assertNotEqual(old, ticket)
         self.assertEqual(self.respond(old).status_code, 404)
         self.respond(ticket).raise_for_status()
-        self.post(self.b, self.path + "/entries", **self.row)
+        self.post(
+            self.b,
+            self.path + "/entries",
+            audience=self.b.get(self.url).json()["audience"],
+            **self.row,
+        )
         self.post(self.a, self.path + "/remove/" + ticket)
         self.assertEqual(self.b.get(self.url).status_code, 404)
         self.assertEqual(self.respond(ticket).status_code, 404)
@@ -112,7 +122,12 @@ class Household(Lab):
         with ThreadPoolExecutor(2) as pool:
             created = list(
                 pool.map(
-                    lambda client: self.post(client, path, **self.row),
+                    lambda client: self.post(
+                        client,
+                        path,
+                        audience=client.get(self.url).json()["audience"],
+                        **self.row,
+                    ),
                     [self.b, self.session("client")],
                 )
             )
@@ -130,7 +145,12 @@ class Household(Lab):
         self.add("third")
         self.respond(self.invite()).raise_for_status()
         self.invite("third")
-        self.post(self.b, self.path + "/entries", **self.row)
+        self.post(
+            self.b,
+            self.path + "/entries",
+            audience=self.b.get(self.url).json()["audience"],
+            **self.row,
+        )
         snap = recovery.snapshot("home.sqlite")
         with closing(sqlite3.connect(snap)) as c:
             self.assertEqual(

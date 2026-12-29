@@ -151,47 +151,51 @@ def ask(req: Request, d: Question):
     with s.db() as c:
         c.execute("PRAGMA query_only=ON")
         n = s.user(c, req)
-        now = personal.today()
-        mode = d.mode
-        q = insights.normalize(d.q).strip("?!., ")
-        if mode in ("auto", "help") and not q:
-            s.error("Введите вопрос")
-        if d.category and mode != "changes":
-            s.error("Уточните категорию в сравнении")
-        if mode == "auto":
-            if STOP.search(q):
+        return answer(c, n, d, personal.today(), req)
+
+
+def answer(c, n, d, now, req):
+    """Run the same interpreter against either an owner's journal or an isolated fixture."""
+    mode = d.mode
+    q = insights.normalize(d.q).strip("?!., ")
+    if mode in ("auto", "help") and not q:
+        s.error("Введите вопрос")
+    if d.category and mode != "changes":
+        s.error("Уточните категорию в сравнении")
+    if mode == "auto":
+        if STOP.search(q):
+            return UNKNOWN
+        if re.fullmatch(
+            r"(?:какой |покажи )?прогноз(?: трат| расходов)?(?: на (?:этот )?месяц)?|сколько я потрачу до конца месяца",
+            q,
+        ):
+            mode = "forecast"
+        elif re.fullmatch(
+            r"(?:есть |покажи )?(?:подозрительные|необычные|повторные) (?:операции|траты|расходы)|проверь расходы|дубли",
+            q,
+        ):
+            mode = "review"
+        elif re.fullmatch(r"сигналы магазина|проверь магазин", q):
+            mode = "shop"
+        elif re.fullmatch(
+            r"почему (?:выросли|снизились|изменились) (?:расходы|траты)|сравни (?:месяцы|расходы)|изменения расходов",
+            q,
+        ):
+            mode = "changes"
+        elif not q.startswith(("как ", "когда ", "какой ", "что ", "где ", "кто ")):
+            result = interpret(c, n, q, now, d.page)
+            if result["kind"] != "unknown":
+                return result
+            if re.search(
+                r"\b(расходы|траты|доходы|потратил|найди|покажи|баланс)\b", q
+            ):
                 return UNKNOWN
-            if re.fullmatch(
-                r"(?:какой |покажи )?прогноз(?: трат| расходов)?(?: на (?:этот )?месяц)?|сколько я потрачу до конца месяца",
-                q,
-            ):
-                mode = "forecast"
-            elif re.fullmatch(
-                r"(?:есть |покажи )?(?:подозрительные|необычные|повторные) (?:операции|траты|расходы)|проверь расходы|дубли",
-                q,
-            ):
-                mode = "review"
-            elif re.fullmatch(r"сигналы магазина|проверь магазин", q):
-                mode = "shop"
-            elif re.fullmatch(
-                r"почему (?:выросли|снизились|изменились) (?:расходы|траты)|сравни (?:месяцы|расходы)|изменения расходов",
-                q,
-            ):
-                mode = "changes"
-            elif not q.startswith(("как ", "когда ", "какой ", "что ", "где ", "кто ")):
-                result = interpret(c, n, q, now, d.page)
-                if result["kind"] != "unknown":
-                    return result
-                if re.search(
-                    r"\b(расходы|траты|доходы|потратил|найди|покажи|баланс)\b", q
-                ):
-                    return UNKNOWN
-        if mode == "shop":
-            return shop_flags(c, n, req, d.page)
-        if mode == "forecast":
-            return stats.forecast(c, n, now)
-        if mode == "changes":
-            return stats.changes(c, n, now, d.category, d.page)
-        if mode == "review":
-            return stats.review(c, n, now, d.page)
-        return handbook.index.query(q)
+    if mode == "shop":
+        return shop_flags(c, n, req, d.page)
+    if mode == "forecast":
+        return stats.forecast(c, n, now)
+    if mode == "changes":
+        return stats.changes(c, n, now, d.category, d.page)
+    if mode == "review":
+        return stats.review(c, n, now, d.page)
+    return handbook.index.query(q)

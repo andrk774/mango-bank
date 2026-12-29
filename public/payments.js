@@ -229,6 +229,59 @@ function payDraft({ to, amount = "", note = "" }) {
   $("#transfer [name=recipient]").focus({preventScroll: true});
 }
 
+function payTimeout() {
+  if (AbortSignal.timeout) return AbortSignal.timeout(20000);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 20000);
+  return controller.signal;
+}
+
+function payCheck() {
+  return `<svg class="pay-check" viewBox="0 0 40 40" aria-hidden="true">
+    <path d="m11 20 6 6 12-13" pathLength="1" fill="none" stroke="currentColor"
+      stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+async function payRecord(entry) {
+  const form = $("#action");
+  const edit = form.querySelector("[data-act=payEdit]");
+  const progress = form.querySelector("[role=status]");
+  edit.disabled = true;
+  progress.textContent = "Ждём подтверждения записи…";
+  form.querySelector("[role=alert]").textContent = "";
+  let result;
+  try {
+    result = await api("entries", entry, data.owner, payTimeout());
+  } catch (error) {
+    if (!data) throw error; // api() returned to sign-in.
+    if (!form.isConnected || !modal.open) return;
+    if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+      edit.disabled = false;
+      progress.textContent = "";
+      throw error;
+    }
+    // A lost response can follow a committed write. Never repeat it automatically.
+  }
+  if (!form.isConnected || !modal.open) return;
+  const summary = `<b>${esc(entry.title)} · ${rub(-entry.amount, true)}</b>
+    <small>${date(entry.day)} · Личный журнал</small>`;
+  if (result?.ok === true && Number.isSafeInteger(result.id) && result.id > 0) {
+    month = entry.day.slice(0, 7);
+    dialog("Расход записан", payCheck() + summary +
+      btn("payJournal", "Открыть запись", "ReceiptText", "primary", result.id) +
+      btn("budget", "Открыть финансы", "ChartPie", "secondary"));
+  } else {
+    const filters = {
+      q: entry.title, start: entry.day, end: entry.day, direction: "debit",
+      minimum: -entry.amount, maximum: -entry.amount,
+    };
+    dialog("Статус записи неизвестен", summary +
+      "<p>Сервер не подтвердил запись. Проверьте личный журнал, прежде чем повторять действие.</p>" +
+      btn("payLookup", "Проверить статус в журнале", "Search", "primary", JSON.stringify(filters)));
+  }
+}
+
 function payServiceForm(id, draft = {}) {
   const p = payProviders.get(id);
   if (!p) throw Error("Поставщик больше недоступен");
@@ -246,13 +299,12 @@ function payServiceForm(id, draft = {}) {
         `<h1>${rub(cents, true)}</h1><b>${esc(p.name)}</b><p>${esc(note)}</p>` +
         item("Комиссия", "0 ₽") + item("Итого", rub(cents, true)) +
         "<p>В личном журнале появится расход за сегодня. Баланс демо-счёта не изменится.</p>" +
-        btn("payEdit", "Изменить", "Pencil", "secondary"),
-        "Записать расход", async () => {
-          await api("entries", { day: data.today, title: p.name + (note ? " · " + note : ""), category: p.category, amount: -cents });
-          month = data.today.slice(0, 7);
-          dialog("Расход записан", `<b>${esc(p.name)} · ${rub(cents, true)}</b><p>${date(data.today)} · Личный журнал</p>` +
-            btn("budget", "Открыть финансы", "ChartPie", "primary"));
-        });
+        btn("payEdit", "Изменить", "Pencil", "secondary") +
+        '<small class="pay-progress" role="status"></small>',
+        "Записать расход", () => payRecord({
+          day: data.today, title: p.name + (note ? " · " + note : ""),
+          category: p.category, amount: -cents,
+        }));
       $("dialog [data-act=payEdit]").addEventListener("click", e => {
         e.stopPropagation();
         payServiceForm(id, bill);
@@ -339,6 +391,18 @@ async function paymentAction(action, id, button) {
     }
     case "payService":
       return payServiceForm(id);
+    case "payJournal": {
+      const result = await findOperations({source: "entries", exact: id, literal: true});
+      if (!button.isConnected || !modal.open) return;
+      const entry = result.items.find(row => row.ref === id);
+      if (!entry) throw Error("Запись больше недоступна в журнале.");
+      return dialog("Запись № " + id,
+        item(entry.title, entry.detail) + item("Дата", entry.day) +
+        item("Сумма", rub(entry.amount, true)) +
+        btn("budget", "Открыть финансы", "ChartPie", "primary"));
+    }
+    case "payLookup":
+      return searchPage({source: "entries", literal: true, ...JSON.parse(id)}, 0, button);
     case "paySave":
       return paySaveTemplate(button.form, id);
     case "payTemplate": {

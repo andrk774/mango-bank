@@ -22,6 +22,7 @@ const rights = {
   read: "просмотр",
   issue: "счета",
   check: "сверка",
+  fulfill: "выдача",
   export: "экспорт",
   finance: "расходы",
   payroll: "реестры",
@@ -75,6 +76,7 @@ function commerceBar() {
   return (
     '<div class="actions quick">' +
     choose("v4attention", "Что требует внимания") +
+    (data.rights.includes("fulfill") ? choose("v4queue", "К выдаче") : "") +
     (data.owner === data.user.name
       ? choose("v4access", "Права магазина")
       : "") +
@@ -188,14 +190,27 @@ function selectPins() {
     },
   );
 }
-async function searchPage(filters = {}, page = 0) {
+async function findOperations(filters) {
+  let result;
+  try {
+    result = await api("find", filters, data.owner, payTimeout());
+  } catch (error) {
+    if (error.status) throw error;
+  }
+  if (!Array.isArray(result?.items) || !Array.isArray(result?.totals))
+    throw Error("Не удалось проверить операции. Повторите поиск позже.");
+  return result;
+}
+async function searchPage(filters = {}, page = 0, origin) {
   const sources = {
     all: "Везде",
     ledger: "Демо-счёт",
     entries: "Личный журнал",
     ...(data.owner ? { bills: "Счета магазина" } : {}),
   };
-  const result = await api("find", { ...filters, page });
+  const result = await findOperations({ ...filters, page });
+  if (origin && (!origin.isConnected || !modal.open)) return;
+  filters = { ...filters, boundary: result.boundary };
   const phrase = result.parsed ? filters.q : "";
   if (result.parsed) filters = { ...filters, ...result.parsed, literal: true };
   const downloadable =
@@ -234,9 +249,68 @@ async function searchPage(filters = {}, page = 0) {
       ">Искать без разбора фразы</label>" +
       choose("find", "Сбросить фильтры") +
       selectBox("Где искать", "source", sources, filters.source) +
+      "<details><summary>Номер, направление и суммы</summary>" +
+      field("Точный номер", "exact", 'maxlength="64"', filters.exact) +
+      selectBox(
+        "Направление",
+        "direction",
+        { "": "Любое", debit: "Расход", credit: "Поступление" },
+        filters.direction,
+      ) +
+      field(
+        "От, ₽",
+        "minimum",
+        'inputmode="decimal"',
+        filters.minimum != null ? (filters.minimum / 100).toFixed(2) : "",
+      ) +
+      field(
+        "До, ₽",
+        "maximum",
+        'inputmode="decimal"',
+        filters.maximum != null ? (filters.maximum / 100).toFixed(2) : "",
+      ) +
+      (data.owner
+        ? "<p>Для следующих полей выберите «Счета магазина»</p>" +
+          selectBox(
+            "Статус",
+            "bill_status",
+            { "": "Все", ...states },
+            filters.bill_status,
+          ) +
+          selectBox("Режим", "mode", { "": "Все", ...modes }, filters.mode) +
+          selectBox(
+            "Провайдер",
+            "gateway",
+            { "": "Все", ...names },
+            filters.gateway,
+          )
+        : "") +
+      "</details>" +
       '<div class="datepair">' +
       field("С", "start", 'type="date"', filters.start) +
       field("По", "end", 'type="date"', filters.end) +
+      '</div><div id="selection-totals" aria-live="polite">' +
+      result.totals
+        .map((t) =>
+          item(
+            sources[t.source] + " · записей " + t.count,
+            "Итого по выборке · " + rub(t.total, true),
+          ),
+        )
+        .join("") +
+      (result.statement
+        ? item(
+            "Демо-счёт за период без других фильтров",
+            "Начало " +
+              rub(result.statement.opening, true) +
+              " · поступления " +
+              rub(result.statement.credit, true) +
+              " · расходы " +
+              rub(result.statement.debit, true) +
+              " · остаток " +
+              rub(result.statement.closing, true),
+          )
+        : "") +
       '</div><div id="matches">' +
       (downloadable
         ? choose("v4csv", "Скачать выборку CSV", JSON.stringify(filters))
@@ -267,12 +341,21 @@ async function searchPage(filters = {}, page = 0) {
         : "") +
       "</div>",
     "Найти",
-    (d) =>
-      searchPage(Object.fromEntries(Object.entries(d).filter(([, v]) => v))),
+    (d) => {
+      const values = Object.fromEntries(Object.entries(d).filter(([, v]) => v));
+      for (const key of ["minimum", "maximum"])
+        if (values[key]) values[key] = v4cash(values[key], 1e12);
+      return searchPage(values);
+    },
   );
   const form = modal.querySelector("form");
   const results = $("#matches");
   form.append(results);
+  if (origin) {
+    results.tabIndex = -1;
+    results.focus();
+    results.scrollIntoView({block: "nearest"});
+  }
   form.addEventListener("input", () => (results.hidden = true));
   form.addEventListener("change", () => (results.hidden = true));
 }
@@ -285,9 +368,7 @@ async function documents() {
         item(
           m.month,
           m.count + " операций · текущая версия",
-          '<a class="btn secondary" href="/api/export?month=' +
-            m.month +
-            '">Выписка CSV</a>',
+          journalCsv("Выписка CSV", m.month),
         ),
       ) +
       "<h3>Справки по обращениям</h3>" +
@@ -405,12 +486,13 @@ async function approvals() {
       deny: "Отклонено",
       pending: "Ожидает",
       cancel: "Отменено",
+      review: "Нужно уточнение",
       revoked: "Согласие отозвано",
       expired: "Срок вышел",
     };
   dialog(
     "Второе подтверждение",
-    "<p>Только демо-переводы. Помощник увидит сумму и логины на 24 часа. Отзыв отменит все ожидающие запросы. Средства не резервируются.</p>" +
+    "<p>Только демо-переводы. До принятия приглашения отправка приостановлена. Помощник увидит логины и сумму заявки на 24 часа, историю решений на 7 дней. Отзыв отменит все ожидающие запросы. Средства не резервируются.</p>" +
       field(
         "Логин помощника без @",
         "helper",
@@ -418,23 +500,21 @@ async function approvals() {
         x.helper,
       ) +
       (x.helper ? choose("revokeHelper", "Отозвать согласие") : "") +
-      "<h3>Вам на проверку</h3>" +
-      group(x.incoming, (r) =>
-        item(
-          "@" + r.owner + " → @" + r.recipient + " · " + rub(r.amount, true),
-          "До " + stamp(r.expires),
-          choose("decision", "Одобрить", r.id + "/allow") +
-            choose("decision", "Отклонить", r.id + "/deny"),
-        ),
-      ) +
+      (x.status ? item("Состояние", guardRoles[x.status]) : "") +
+      guardTeam(x) +
       "<h3>Ваши запросы</h3>" +
       group(x.outgoing, (r) =>
         item(
           "@" + r.recipient + " · " + rub(r.amount),
-          status[r.state] + " · @" + r.helper,
+          status[r.state] +
+            " · @" +
+            r.helper +
+            (r.reason ? " · " + guardReasons[r.reason] : ""),
           r.state === "pending"
             ? choose("decision", "Отменить", r.id + "/cancel")
-            : "",
+            : r.state === "review"
+              ? choose("guardReview", "Создать уточнённую заявку", r.id)
+              : "",
         ),
       ),
     "Сохранить выбор",
@@ -444,8 +524,17 @@ async function approvals() {
     },
   );
 }
-async function businessView() {
-  const x = await api("business");
+const costTypes = {
+  purchase: "Закупки",
+  rent: "Аренда",
+  marketing: "Продвижение",
+  delivery: "Доставка",
+  other: "Прочее",
+};
+async function businessView(mode = "") {
+  const x = await api(
+    "business" + (mode ? "?mode=" + encodeURIComponent(mode) : ""),
+  );
   dialog(
     "Расходы и резерв",
     "<b>" +
@@ -457,6 +546,11 @@ async function businessView() {
       " UTC. После возвратов. Неизвестные суммы показаны отдельно. Доля " +
       x.rate +
       "% для планирования, без расчёта налога и перевода денег.</small>" +
+      '<div class="actions">' +
+      Object.entries({ "": "Все режимы", ...modes })
+        .map(([k, v]) => choose("business", (k === mode ? "✓ " : "") + v, k))
+        .join("") +
+      "</div>" +
       group(x.income, (r) =>
         item(
           names[r.gateway] + " · " + modes[r.mode],
@@ -467,6 +561,22 @@ async function businessView() {
       ) +
       (data.rights.includes("finance")
         ? choose("rate", "Изменить долю", x.rate) +
+          choose("v4forecast", "План выплат") +
+          choose("v4batch", "Распределить выплату") +
+          choose("v4break", "Точка безубыточности") +
+          choose("v4budget", "Лимит статьи") +
+          x.budgets
+            .map((b) =>
+              item(
+                b.month + " · " + modes[b.mode] + " · " + costTypes[b.category],
+                rub(b.spent) +
+                  " из " +
+                  rub(b.amount) +
+                  " · остаток " +
+                  rub(b.amount - b.spent),
+              ),
+            )
+            .join("") +
           "<h3>Расходы за равное число дней</h3>" +
           x.periods
             .map(
@@ -482,6 +592,10 @@ async function businessView() {
                   item(
                     e.title + " · " + rub(e.amount),
                     e.day +
+                      " · " +
+                      (modes[e.mode] || "Без режима") +
+                      (e.category ? " · " + costTypes[e.category] : "") +
+                      (e.bill ? " · " + e.bill : "") +
                       " · № " +
                       e.id +
                       (e.original ? " · возврат к № " + e.original : "") +
@@ -513,7 +627,13 @@ async function reviews() {
         item(
           r.party +
             " · " +
-            (r.removed_at ? "Снята" : r.source ? "Проверить" : "Нет данных"),
+            (r.removed_at
+              ? "Снята"
+              : r.stale
+                ? "Пора пересмотреть источник"
+                : r.source
+                  ? "Проверить"
+                  : "Нет данных"),
           (r.source
             ? r.source +
               " от " +
@@ -716,14 +836,18 @@ async function pilotAction(a, id) {
           esc(
             {
               allow: "Разрешить этот демо-перевод?",
+              review: "Закрыть заявку и попросить отправителя её уточнить?",
               deny: "Отклонить запрос?",
               cancel: "Отменить запрос?",
             }[decision],
           ) +
-          "</p>",
+          "</p>" +
+          (["deny", "review"].includes(decision)
+            ? selectBox("Причина", "reason", guardReasons)
+            : ""),
         "Подтвердить",
-        async () => {
-          await api("guardian/" + pid, { decision });
+        async (d) => {
+          await api("guardian/" + pid, { decision, reason: d.reason || "" });
           await changed("Решение сохранено");
         },
       );
@@ -742,7 +866,7 @@ async function pilotAction(a, id) {
     case "wizard":
       return wizard();
     case "business":
-      return businessView();
+      return businessView(id);
     case "rate":
       return dialog(
         "План резерва",
@@ -776,7 +900,9 @@ async function pilotAction(a, id) {
                 ]),
               ),
             )
-          : "") +
+          : selectBox("Режим", "mode", modes) +
+            selectBox("Статья", "category", costTypes) +
+            field("Номер заказа · необязательно", "bill", 'maxlength="32"')) +
           field("Описание", "title", 'required maxlength="80"') +
           amount() +
           dateField("Дата UTC", "day", false) +
@@ -801,10 +927,20 @@ async function pilotAction(a, id) {
         field("Контрагент", "party", 'required maxlength="80"') +
           field("Источник, если доступен", "source", 'maxlength="150"') +
           field("Дата данных", "day", 'type="date" max="' + data.today + '"') +
+          field(
+            "Проверить повторно через дней",
+            "days",
+            'type="number" required min="1" max="3650"',
+            "90",
+          ) +
           textarea("reason", "Основание решения", 200),
         "Добавить",
         async (d) => {
-          await api("reviews", { ...d, day: d.day || null });
+          await api("reviews", {
+            ...d,
+            days: Number(d.days),
+            day: d.day || null,
+          });
           await reviews();
         },
       );
@@ -823,6 +959,7 @@ async function pilotAction(a, id) {
         "Учебный реестр",
         "<p>Только синтетические коды. Вставьте CSV с суммами в копейках. Файл не хранится. Отправка выплат отключена.</p><pre>code;kopecks\nTEST-001;10000\nTEST-002;20000</pre>" +
           textarea("text", "Реестр", 30000) +
+          '<label>Предыдущий реестр · необязательно<textarea name="previous" maxlength="30000"></textarea></label>' +
           field(
             "Ожидаемый итог, ₽",
             "expected",
@@ -841,6 +978,10 @@ async function pilotAction(a, id) {
               rub(r.total) + " · Выплаты не отправлялись",
             ) +
               r.errors.map((e) => item(e)).join("") +
+              (r.added
+                ? item("Добавлены", r.added.join(", ") || "—") +
+                  item("Изменились суммы", r.changed.join(", ") || "—")
+                : "") +
               choose("payroll", "Проверить другой"),
           );
         },

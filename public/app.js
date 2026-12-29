@@ -111,7 +111,7 @@ function initials(label) {
 function date(day, opts = { day: "numeric", month: "short" }) {
   return new Date(day + "T12:00:00").toLocaleDateString("ru-RU", opts);
 }
-async function api(path, body, scope = data?.owner) {
+async function api(path, body, scope = data?.owner, signal, readResponse) {
   const actor = data?.user.name;
   const r = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -119,22 +119,26 @@ async function api(path, body, scope = data?.owner) {
       "Content-Type": "application/json",
       "X-Mango": "1",
       // load() discards drafts and reloads if the session changed on another tab.
-      ...(actor && !path.startsWith("state?")
-        ? { "X-Mango-User": actor }
-        : {}),
+      ...(actor && !path.startsWith("state?") ? { "X-Mango-User": actor } : {}),
       ...(scope ? { "X-Mango-Shop": scope } : {}),
     },
     body: JSON.stringify(body),
     cache: "no-store",
+    signal,
   });
-  const val = await r.json().catch(() => ({ detail: "Нет ответа сервера" }));
+  const val =
+    readResponse && r.ok
+      ? await readResponse(r)
+      : await r.json().catch(() => ({ detail: "Нет ответа сервера" }));
   if (!r.ok) {
     if (r.status === 401 && data) login();
     if (r.status === 428 && data) {
       await api("logout", {});
       login();
     }
-    throw Error(val.detail || "Ошибка запроса");
+    throw Object.assign(Error(val?.detail || "Ошибка запроса"), {
+      status: r.status,
+    });
   }
   if (
     actor !== data?.user.name ||
@@ -174,8 +178,9 @@ function login() {
   view = "home";
   hidden = false;
   close();
-  app.innerHTML = `<main class="auth"><div class="loginHero">${logo}<h1>Деньги<br>под контролем</h1><p>Планируйте бюджет, следите за расходами и пробуйте переводы на демо-счёте.</p>${plastic("0248")}</div>
+  app.innerHTML = `<main class="auth"><div class="loginHero">${logo}<h1>Деньги<br>под контролем</h1><p>Планируйте бюджет, следите за расходами и пробуйте переводы на демо-счёте.</p>${bankCard.loginArt()}</div>
  <form id="signin"><div class="mobilelogo">${logo}</div><h1>Вход в Mango Bank</h1><p>Введите данные своей учётной записи.</p>${field("Логин", "name", 'required autocomplete="username" autofocus placeholder="Ваш логин"')}${field("Пароль", "password", 'required type="password" autocomplete="current-password" placeholder="Ваш пароль"')}<div role="alert"></div><button class="primary">Войти ${icon("ArrowRight")}</button><small>Демо-счёт работает на учебных данных. Банковские услуги не предоставляются.</small></form></main>`;
+  bankCard.loginReady();
   api("identity")
     .then((v) => {
       if (v.enabled)
@@ -185,9 +190,6 @@ function login() {
         );
     })
     .catch(() => {});
-}
-function plastic(suffix) {
-  return `<div class="plastic"><div class="line"><b>Mango</b>${icon("Wifi", 22)}</div><div class="chip"></div><div class="line"><strong>•••• &nbsp;${esc(suffix)}</strong><span>DEMO</span></div></div>`;
 }
 function empty(msg) {
   return `<div class="empty">${icon("ReceiptText", 30)}${esc(msg)}</div>`;
@@ -202,15 +204,16 @@ function transactions(items, personal = false) {
       const i = Object.keys(types).indexOf(e.category),
         amount = (e.amount > 0 ? "+" : "−") + rub(Math.abs(e.amount));
       return `<div class="entry"><div class="symbol c${i < 0 ? 5 : i % 6}">${icon(i < 0 ? "ReceiptText" : types[e.category], 21)}</div>
- <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category)} · ${date(e.day)}${e.counterparty ? " · @" + esc(e.counterparty) : ""}</small></div>
+ <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category)} · ${date(e.day)}${e.counterparty ? " · @" + esc(e.counterparty) : ""}</small>${!personal && e.counterparty ? btn("guardReceipt", "Квитанция", null, "link", e.tx) : ""}</div>
  <b class="value ${e.amount > 0 ? "positive" : ""}">${amount}</b>${personal ? mini("v4edit", "Изменить запись", "Pencil", e.id) + mini("remove", "Удалить запись", "Trash2", e.id) : ""}</div>`;
     })
     .join("");
 }
 // Keep only display preferences in memory, scoped to the signed-in demo account/month.
 const historyPreferences = new Map();
-function historyDialog() {
+function historyDialog(reset = false) {
   const scope = JSON.stringify([data.user.name, month]);
+  if (reset) historyPreferences.delete(scope);
   const saved = historyPreferences.get(scope) || { from: "", to: "", category: "" };
   const categories = [...new Set(data.history.map((e) => e.category))].sort();
   dialog("История демо-счёта", `<p>Демо-счёт @${esc(data.user.name)} · ${esc(month)}. Фильтры действуют внутри выбранного месяца.</p>
@@ -269,20 +272,186 @@ function home() {
  <div class="balance">${rub(data.balance)}</div>
  <div class="sub">Демо-счёт · @${esc(data.user.name)}</div>
  <div class="actions">${btn("send", "Перевести", "ArrowUpRight", "white") + btn("card", data.user.frozen ? "Заморожена" : "Моя карта", "CreditCard", "glass")}</div></div>
- ${plastic(data.user.suffix)}</section>
+ ${bankCard.render(data.user.suffix, "home", data.card_design)}</section>
  <section class="panel summary">${title("Расходы", "<small>Демо-счёт</small>")}${chart(data.expenses)}</section>
  <section class="panel recent">${title("Последние операции", btn("history", "Все", "ChevronRight", "link"))}${transactions(data.history.slice(0, 5))}</section>
  <div class="stack"><section class="panel">${title("Быстрый перевод")}${contacts()}</section>
  <section class="panel guide"><div class="symbol c0">${icon("PieChart", 24)}</div><h2>Личный бюджет</h2><p>Добавьте расходы или загрузите выписку. Демо-переводы учитываются отдельно.</p>${btn("budget", "Открыть финансы", "ArrowRight", "link")}</section></div>
  </div>`;
 }
+function transferField(name, title, attrs, value = "") {
+  const id = "transfer-" + name;
+  return `<label for="${id}">${title}
+    <span class="transfer-input"><input id="${id}" name="${name}" value="${esc(value)}" aria-describedby="${id}-error" ${attrs}>
+    ${name === "amount" ? '<span aria-hidden="true">₽</span>' : ""}</span>
+    </label><small class="transfer-error" id="${id}-error" aria-live="polite"></small>`;
+}
+function transferError(input, text) {
+  input.setAttribute("aria-invalid", String(Boolean(text)));
+  document.getElementById(input.id + "-error").textContent = text;
+}
+function prepareTransfer(form) {
+  form.addEventListener(
+    "invalid",
+    (e) => {
+      const field = e.target;
+      if (!field.matches(".transfer-input input")) return;
+      const reason = field.validity.valueMissing
+        ? field.name === "recipient"
+          ? "Введите логин получателя"
+          : "Укажите сумму в рублях"
+        : "Логин от 2 до 40 символов. Начните со строчной латинской буквы, без @.";
+      transferError(field, reason);
+    },
+    true,
+  );
+  form.addEventListener("input", (e) => {
+    if (e.target.matches(".transfer-input input")) {
+      transferError(e.target, "");
+      form.querySelector("[role=alert]").textContent = "";
+    }
+  });
+}
+async function reviewTransfer(form, d) {
+  let amount;
+  try {
+    amount = money(d.amount);
+  } catch (err) {
+    transferError(form.elements.amount, err.message);
+    form.elements.amount.focus();
+    return;
+  }
+  const pressure = form.elements.pressure;
+  const args = { ...d, pressure: pressure.checked, key: key(), amount };
+  pressure.disabled = true;
+  const fields = form.querySelectorAll(".transfer-input input");
+  for (const field of fields) {
+    transferError(field, "");
+    field.disabled = true;
+  }
+  form.setAttribute("aria-busy", "true");
+  let to, problem;
+  try {
+    to = await api("transfer/preview", args, data.owner, payTimeout());
+    if (args.pressure || to?.blocked) {
+      if (form.isConnected && !modal.open)
+        dialog(
+          "Перевод остановлен",
+          "<p>Деньги не списаны. Заявка на перевод не создана.</p>" +
+            '<p class="guard-advice">' + esc(to?.warning || "Остановитесь и проверьте просьбу по другому каналу связи.") + "</p>" +
+            btn("home", "Вернуться на главную", "ShieldCheck", "primary"),
+        );
+      return;
+    }
+    if (
+      !to?.expected ||
+      to.recipient !== args.recipient ||
+      !Array.isArray(to.similar)
+    )
+      throw Error("Проверка недоступна. Повторите позже.");
+  } catch (err) {
+    problem = err;
+  } finally {
+    pressure.disabled = false;
+    form.removeAttribute("aria-busy");
+    for (const field of fields) field.disabled = false;
+  }
+  if (!form.isConnected || modal.open) return;
+  if (problem) {
+    const reason = problem.message;
+    const field = /получател/i.test(reason)
+      ? form.elements.recipient
+      : /средств|лимит|сумм/i.test(reason)
+        ? form.elements.amount
+        : null;
+    if (!field)
+      throw problem.status
+        ? problem
+        : Error(
+            "Не удалось проверить перевод. Проверьте соединение и повторите.",
+          );
+    transferError(field, reason);
+    field.focus();
+    return;
+  }
+  dialog(
+    "Подтвердите перевод",
+    `<span class="pill demo">Учебные средства</span><h1>${rub(args.amount, true)}</h1><b class="confirm-recipient">${esc(to.label)} · @${esc(to.recipient)}</b><p>Комиссия 0 ₽ · Итого к списанию <strong>${rub(args.amount, true)}</strong></p><p>Остаток после списания <strong>${rub(to.after)}</strong></p><p>${esc(d.note)}</p>${d.return_of ? item("Возврат по операции", d.return_of) : ""}${guardPreview(to)}${to.helper ? "<small>Нужно подтверждение @" + esc(to.helper) + "</small>" : ""}`,
+    to.pause
+      ? "Поставить на паузу"
+      : to.helper
+        ? "Запросить подтверждение"
+        : "Перевести",
+    () => submitTransfer({ ...args, expected: to.expected }),
+  );
+}
+async function submitTransfer(args) {
+  const form = $("#action");
+  let result;
+  try {
+    result = await api("transfer", args, data.owner, payTimeout());
+  } catch (err) {
+    if (!form.isConnected || !modal.open) return;
+    if (err.status >= 400 && err.status < 500 && err.status !== 408) throw err;
+  }
+  if (!form.isConnected || !modal.open) return;
+  if (result?.hold) return v4holds();
+  if (result?.pending) {
+    view = "home";
+    month = "";
+    return changed("Ждём подтверждения помощника");
+  }
+  if (!/^[0-9a-f]{32}$/.test(result?.tx ?? "")) {
+    dialog(
+      "Статус перевода неизвестен",
+      "<p>Сервер не подтвердил перевод. Перед повтором проверьте историю и ожидающие заявки.</p>" +
+        btn("transferStatus", "Обновить историю", "History", "primary") +
+        btn("v4holds", "Переводы на паузе", "CalendarDays", "secondary") +
+        btn("approvals", "Второе подтверждение", "Users", "secondary"),
+    );
+    return;
+  }
+  // Refresh failure must not turn an already confirmed debit into a retry.
+  close();
+  view = "home";
+  month = "";
+  try {
+    await load();
+  } catch {
+    if (data && !modal.open)
+      dialog(
+        "Демо-перевод выполнен",
+        payCheck() +
+          "<p>Баланс не обновился. Не повторяйте перевод.</p>" +
+          btn(
+            "guardReceipt",
+            "Квитанция",
+            "ReceiptText",
+            "primary",
+            result.tx,
+          ) +
+          btn("home", "Обновить баланс", "RefreshCw", "secondary"),
+      );
+    return;
+  }
+  const hero = $(".hero");
+  if (!hero) return;
+  hero.parentElement.insertAdjacentHTML(
+    "beforebegin",
+    `<div class="transfer-done" role="status">${payCheck()}<b>Демо-перевод выполнен</b>
+      ${btn("guardReceipt", "Квитанция", "ReceiptText", "link", result.tx)}</div>`,
+  );
+  $(".transfer-done").scrollIntoView({ block: "nearest" });
+}
 function sendForm(to = "") {
   return `<div class="grid"><section class="panel">${title("Перевод по логину", btn("payments", "Все платежи", "Wallet", "link"))}<form id="transfer">
- ${field("Получатель", "recipient", 'required pattern="[a-z][a-z0-9_.\\-]{1,39}" placeholder="Логин без @" maxlength="40"', to)}
- ${amount()}${field("Сообщение", "note", 'maxlength="80" placeholder="Необязательно"')}
+ ${transferField("recipient", "Получатель", 'required pattern="[a-z][a-z0-9_.\\-]{1,39}" placeholder="Логин без @" maxlength="40"', to)}
+ ${transferField("amount", "Сумма, ₽", 'inputmode="decimal" placeholder="0,00" required maxlength="14"')}${transferField("note", "Сообщение", 'maxlength="80" placeholder="Необязательно"')}
+ <label class="guard-pressure"><input type="checkbox" name="pressure" autocomplete="off">
+ <span>Меня торопят или я перевожу по просьбе незнакомца<small>Отметьте, чтобы остановить перевод и получить подсказку.</small></span></label>
  <p>Доступно на демо-счёте · ${rub(data.balance)}</p><div role="alert"></div>
  ${data.user.frozen ? btn("card", "Разморозить карту", "Snowflake", "primary") : '<button class="primary">Проверить перевод</button>'}
- ${btn("paySave", "Сохранить шаблон", "Copy", "secondary")}</form></section>
+ ${btn("paySave", "Сохранить шаблон", "Copy", "secondary")}${choose("guardSettings", "Антифрод и лимиты")}</form></section>
  <div class="stack"><section class="panel">${title("Получатели")}${contacts()}</section><section class="panel">${title("Переводы за месяц")}${transactions(data.history.filter((e) => e.category === "Переводы").slice(0, 6))}</section></div></div>`;
 }
 function budgets() {
@@ -311,7 +480,7 @@ function finance() {
     .join("")}</div>
  <div class="grid"><section class="panel recent">
  ${title("Личные операции", btn("add", "Добавить", "Plus", "primary"))}
- <div class="actions csv">${btn("upload", "Импорт CSV", "Upload", "secondary")}<a class="btn secondary" href="/api/export?month=${month}">${icon("Download", 17)} Скачать CSV</a></div>
+ <div class="actions csv">${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
  <div class="actions">${btn("report", "Отчёт и прогноз", "ChartPie", "link")}${btn("family", "Семейный журнал", "Users", "link")}${btn("calendar", "Подписки", "CalendarDays", "link")}</div>${transactions(data.entries, true)}${t.count > 500 ? "<p>Показано 500 операций. Весь месяц доступен в CSV.</p>" : ""}</section>
  <div class="stack"><section class="panel">${title("Бюджеты", btn("budgetEdit", "Лимит", "Plus", "link"))}${budgets()}</section>
  <section class="panel summary">${title("По категориям")}${chart(data.personal)}</section></div></div>`;
@@ -336,7 +505,9 @@ function render(to = "") {
   const activeTab = view === "send" ? "payments" : view;
   const menu = Object.entries(routes)
     .filter(([k]) => k !== "send" && (k !== "bills" || u.merchant))
-    .map(([k, [title, ico]]) => btn(k, title, ico, activeTab === k ? "active" : ""))
+    .map(([k, [title, ico]]) =>
+      btn(k, title, ico, activeTab === k ? "active" : ""),
+    )
     .join("");
   const now = date(month + "-01", { year: "numeric", month: "long" }).replace(
     " г.",
@@ -349,7 +520,10 @@ function render(to = "") {
  ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
  <footer>${icon("ShieldCheck", 16)} Mango Bank · Учебные счета и личный учёт. Сервис не является банком.</footer></main>`;
   $("nav .active")?.setAttribute("aria-current", "page");
+  if (view === "home") bankCard.attachTilt($(".hero .plastic"));
+  if (view === "send") prepareTransfer($("#transfer"));
   if (view === "payments") setupPayments();
+  if (view === "desk" && deskTab === "workplace") openWork(workSection, to);
 }
 async function load(to = "", keepDraft = false) {
   const tick = ++revision;
@@ -376,15 +550,31 @@ async function load(to = "", keepDraft = false) {
   }
   if (tick !== revision) return;
   const transfer = keepDraft && view === "send" && $("#transfer");
-  const draft = transfer && new FormData(transfer);
+  const draft =
+    transfer &&
+    Object.fromEntries(
+      ["recipient", "amount", "note", "return_of"].map((name) => [
+        name,
+        transfer.elements[name]?.value,
+      ]),
+    );
+  const pressure = transfer && transfer.elements.pressure.checked;
+  const link =
+    draft && draft.return_of && transfer.querySelector("[name=return_of]");
+  const label = link && link.previousElementSibling;
   if (data && data.owner !== info.owner) close();
   deskData = desk;
   data = info;
   month = info.month;
-  render(draft ? draft.get("recipient") : to);
+  render(draft ? draft.recipient : to);
   if (draft) {
+    $("#transfer").elements.pressure.checked = pressure;
+    if (link) {
+      $("#transfer").prepend(label, link);
+      $("#transfer").elements.recipient.readOnly = true;
+    }
     for (const field of ["amount", "note"])
-      $("#transfer").elements[field].value = draft.get(field);
+      $("#transfer").elements[field].value = draft[field];
   }
 }
 const catList = () =>
@@ -418,7 +608,7 @@ function detail(b) {
  ${statusHelp(b)}${v4bill(b)}${timeline(b)}
  <span hidden data-order="${esc(b.id)}"></span>${data.owner === data.user.name ? (b.ticket ? btn("thread", "Открыть обращение № " + b.ticket, "Users", "link", b.ticket) : btn("ticket", "Вопрос по счёту", "Users", "link", b.id)) : ""}
  ${waiting && data.owner === data.user.name ? btn("remind", "Напомнить об оплате", "Bell", "link", b.id) : ""}
- ${waiting && b.url ? `${btn("checkout", "Открыть оплату", "ExternalLink", "primary", b.id)}${btn("copy", "Скопировать ссылку", "Copy", "secondary", b.id)}` : ""}
+ ${waiting && b.can_open ? `${btn("checkout", "Открыть оплату", "ExternalLink", "primary", b.id)}${btn("copy", "Скопировать ссылку", "Copy", "secondary", b.id)}` : ""}
  ${
    !allowed
      ? ""
@@ -453,6 +643,16 @@ async function changed(msg) {
   message(msg);
 }
 async function act(a, id, button) {
+  if (a === "workCase") {
+    close();
+    view = "desk";
+    deskTab = "workplace";
+    workSection = "cases";
+    await load(id);
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (a.startsWith("guard")) return guardAction(a, id);
   if (/^pay[A-Z]/.test(a)) return paymentAction(a, id, button);
   if (a === "assistant" || a.startsWith("ai")) return aiAction(a, id);
   if (a.startsWith("family")) return familyAction(a, id);
@@ -473,17 +673,13 @@ async function act(a, id, button) {
     hidden = !hidden;
     return render();
   }
-  if (a === "card") {
-    const frozen = !!data.user.frozen;
-    return dialog(
-      "Моя демо-карта",
-      `<div class="cardbox">${plastic(data.user.suffix)}</div><b>${frozen ? "Карта заморожена" : "Карта активна"}</b><p>Заморозка запрещает исходящие демо-переводы. Получать переводы можно в любом случае. Номер карты учебный.</p>`,
-      frozen ? "Разморозить" : "Заморозить",
-      async () => {
-        await api("card", { frozen: !frozen });
-        await changed(frozen ? "Карта активна" : "Карта заморожена");
-      },
-    );
+  if (a === "card") return bankCard.open();
+  if (a === "transferStatus") {
+    month = "";
+    view = "home";
+    await load();
+    // Do not hide a possibly committed debit behind a previous date/category filter.
+    return historyDialog(true);
   }
   if (a === "history") return historyDialog();
   if (a === "add") {
@@ -550,32 +746,22 @@ async function act(a, id, button) {
   if (a === "upload")
     return dialog(
       "Выписка CSV",
-      "<p>Файл UTF-8 до 500 операций. Укажите расходы со знаком минус. Не включайте номера карт и реквизиты.</p><pre>date;description;amount;category\n" +
+      "<p>UTF-8, до 500 операций в рублях. Номера карт из 13–19 цифр скрываются в браузере. Удалите прочие личные данные до загрузки.</p><pre>date;description;amount;category\n" +
         data.today +
-        ';Ужин;-1250,50;Кафе</pre><input type="file" name="source" accept=".csv" required>',
+        ';Ужин;-1250,50;Кафе</pre><input type="file" name="source" accept=".csv" required>' +
+        selectBox("Столбцы", "mapping", {
+          auto: "По названиям",
+          custom: "Выбрать вручную",
+        }) +
+        selectBox("Даты", "format", {
+          "": "Автоматически",
+          dmy: "03/04 → 3 апреля",
+          mdy: "03/04 → 4 марта",
+        }) +
+        field("Начальный остаток, ₽", "first", 'placeholder="Необязательно"') +
+        field("Конечный остаток, ₽", "last", 'placeholder="Для сверки"'),
       "Проверить выписку",
-      async (d) => {
-        if (d.source.size > 500000)
-          throw Error("Размер файла превышает 500 КБ");
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(
-          await d.source.arrayBuffer(),
-        );
-        const r = await api("import", { text });
-        dialog(
-          "Проверка выписки",
-          `<p>Операций — ${r.count}. Изменение за период — ${rub(r.total, true)}. Показаны первые ${r.sample.length}.</p>${transactions(r.sample)}${overlapPrompt(r.duplicates)}`,
-          "Добавить операции",
-          async (choice) => {
-            const res = await api("import", {
-              text,
-              confirm: r.fingerprint,
-              ...choice,
-            });
-            month = res.month;
-            await changed("Выписка загружена");
-          },
-        );
-      },
+      importStatement,
     );
   if (a === "issue" || a === "clone") {
     const base = a === "clone" ? await api("bills/" + id) : null;
@@ -634,11 +820,7 @@ async function act(a, id, button) {
     return v4sync();
   }
   if (a === "copy") {
-    const b = await api("bills/" + id);
-    if (!b.url) {
-      detail(b);
-      throw Error("Ссылка недоступна");
-    }
+    const b = await api("bills/" + id + "/open?copy=true", {});
     await navigator.clipboard.writeText(b.url);
     return message("Ссылка скопирована");
   }
@@ -673,6 +855,7 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (e.target.closest("#work-content")) return;
   const f = e.target,
     button = f.querySelector("button:not([type=button])");
   if (!button || button.disabled) return;
@@ -683,28 +866,7 @@ document.addEventListener("submit", async (e) => {
       await api("login", d);
       await load();
     } else if (f.id === "transfer") {
-      const args = { ...d, key: key(), amount: money(d.amount) };
-      const to = await api("transfer/preview", args);
-      dialog(
-        "Подтвердите перевод",
-        `<span class="pill demo">Учебные средства</span><h1>${rub(args.amount, true)}</h1><b>${esc(to.label)} · @${esc(to.recipient)}</b><p>${esc(d.note)}</p>${to.pause ? "<p>Первый крупный перевод этому получателю. Через минуту понадобится повторное подтверждение.</p>" : ""}${to.helper ? "<small>Нужно подтверждение @" + esc(to.helper) + "</small>" : ""}`,
-        to.pause
-          ? "Поставить на паузу"
-          : to.helper
-            ? "Запросить подтверждение"
-            : "Перевести",
-        async () => {
-          const result = await api("transfer", args);
-          if (result.hold) return v4holds();
-          view = "home";
-          month = "";
-          await changed(
-            result.pending
-              ? "Ждём подтверждения помощника"
-              : "Демо-перевод выполнен",
-          );
-        },
-      );
+      await reviewTransfer(f, d);
     } else await handler?.(d);
   } catch (err) {
     fail(err);
@@ -713,10 +875,10 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("change", async (e) => {
-  if (e.target.type === "month" && e.target.value) {
+  if (e.target.matches(".period input[type=month]") && e.target.value) {
     month = e.target.value;
     try {
-      await load();
+      await load("", true);
     } catch (err) {
       fail(err);
     }

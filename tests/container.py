@@ -47,6 +47,12 @@ try:
     assert health == {"version": "0.5.0", "status": "ok"}
     call("/api/login", {"name": "alex", "password": demo["alex"]})
     assert call("/api/state")["gateways"] == {"demo": "demo"}
+    assert len(call("/api/validation")["examples"]) == 12
+    cases = call("/api/validation/ai", {})["checks"]
+    assert len(cases) == 8 and all(item["passed"] for item in cases)
+    assert "items" in call("/api/workcases")
+    assert "terms" in call("/api/planning-lab")
+    assert call("/api/shiftbook")["owner"] == "alex"
     import handbook
 
     assert len(handbook.index.candidates) == len(handbook.SOURCES)

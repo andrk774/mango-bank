@@ -1,0 +1,392 @@
+"use strict";
+
+let workSection = "checks";
+const workMenu = {
+  checks: ["Проверки", "Антифрод и Mango AI", "ShieldCheck"],
+  cases: ["Заявки", "Поддержка и задачи", "Ticket"],
+  cash: ["Касса и отчёты", "Смены, счета и реестры", "ReceiptText"],
+  planning: ["Планирование", "Расчёты и обучение", "TrendingUp"],
+};
+
+function workShell() {
+  return `<section class="work" aria-label="Практикум банка">
+    <div class="work-menu">${Object.entries(workMenu)
+      .map(
+        ([id, [name, sub, symbol]]) =>
+          `<button type="button" data-work="${id}" aria-pressed="false">
+          ${icon(symbol, 23)}<span>${name}<small>${sub}</small></span></button>`,
+      )
+      .join("")}</div>
+    <div role="alert" id="work-alert"></div>
+    <div id="work-content"></div></section>`;
+}
+
+async function openWork(id, tx = "") {
+  const shell = $(".work");
+  if (!shell || !Object.hasOwn(workMenu, id)) return;
+  workSection = id;
+  shell.querySelectorAll("[data-work]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.work === id));
+    button.onclick = () => openWork(button.dataset.work);
+  });
+  // A late response can only update the detached section that requested it.
+  const root = document.createElement("div");
+  root.className = "work-root";
+  root.innerHTML = '<p role="status">Загружаем раздел…</p>';
+  shell.querySelector("#work-alert").textContent = "";
+  shell.querySelector("#work-content").replaceChildren(root);
+  try {
+    if (id === "cases") await workcases(root, tx);
+    if (id === "planning") await planningLab(root);
+    if (id === "cash") {
+      if (!data.user.merchant) {
+        root.innerHTML = `<div class="work-panel">${title("Касса и отчёты")}
+        <p>Раздел доступен продавцу и сотрудникам с доступом к магазину. Выберите магазин в верхней части «Сервисов» или войдите под учебным продавцом.</p></div>`;
+      } else await shiftbook(root);
+    }
+    if (id === "checks") await checksPanel(root);
+  } catch (error) {
+    if (root.isConnected) {
+      root.replaceChildren();
+      fail(error);
+    }
+  }
+}
+
+function percentages(a, b) {
+  return b
+    ? ((100 * a) / b).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) +
+        "%"
+    : "—";
+}
+
+function labNumbers(score, risk = false) {
+  const { tp, fp, fn, tn } = score;
+  const count = tp + fp + tn + fn;
+  return (
+    '<div class="lab-metrics">' +
+    [
+      [count, "Примеров"],
+      [tp + tn, "Верных решений"],
+      [
+        fp,
+        (risk ? "Ложных сигналов · " : "Безопасных остановлено · ") +
+          percentages(fp, fp + tn),
+      ],
+      [fn, "Пропусков · " + percentages(fn, tp + fn)],
+    ]
+      .map(
+        ([n, label], i) =>
+          '<div class="' +
+          (n && i > 1 ? "lab-warning" : "") +
+          '"><strong>' +
+          n +
+          "</strong>" +
+          esc(label) +
+          "</div>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+
+function aiValues(v) {
+  const fields = {
+    spent: "Расходы",
+    income: "Доход",
+    count: "Операций",
+    net: "Итог",
+    estimate: "Прогноз",
+  };
+  if (v.kind === "unknown") return "Помощник отказался от ответа";
+  if (v.method === "insufficient") return "Недостаточно данных для прогноза";
+  return (
+    Object.entries(fields)
+      .filter(([k]) => v[k] != null)
+      .map(
+        ([k, label]) => label + " " + (k === "count" ? v[k] : rub(v[k], true)),
+      )
+      .join(" · ") || "Нет данных"
+  );
+}
+
+function aiResults({ day, checks }) {
+  const passed = checks.filter((x) => x.passed).length;
+  return (
+    '<p class="lab-result' +
+    (passed !== checks.length ? " bad" : "") +
+    '">Пройдено ' +
+    passed +
+    " из " +
+    checks.length +
+    " · Дата примера " +
+    esc(day) +
+    "</p>" +
+    checks
+      .map(
+        (x) =>
+          '<div class="lab-tile"><b>' +
+          (x.passed ? "✓ " : "Ошибка · ") +
+          esc(x.question) +
+          "</b><p>" +
+          esc(aiValues(x.actual)) +
+          "</p>" +
+          (x.passed
+            ? ""
+            : "<small>Ожидалось · " + esc(aiValues(x.expected)) + "</small>") +
+          "<small>Учебный профиль · " +
+          esc(x.user) +
+          "</small></div>",
+      )
+      .join("")
+  );
+}
+
+function drillPanel(x) {
+  if (!data.roles.includes("ops")) return "";
+  const d = x.drill;
+  return (
+    '<section class="work-panel">' +
+    title("Проверка восстановления") +
+    (d
+      ? '<p class="lab-result">Проверены балансы, статусы счетов и вход в изолированную копию.</p>' +
+        item("Последняя проверка", stamp(d.at)) +
+        item("Весь цикл", d.ms + " мс") +
+        item(
+          "Возраст копии при проверке",
+          d.age == null ? "Нет метки в старой копии" : d.age + " с",
+        ) +
+        item(
+          "Сверено записей",
+          d.entries + " проводок · " + d.bills + " счетов",
+        )
+      : "<p>Завершённых проверок пока нет.</p>") +
+    "<p>Проверку запускает администратор локально через <code>manage.py drill</code>. Рабочая база остаётся на месте.</p></section>"
+  );
+}
+
+function roleCards(list) {
+  return list
+    .map(
+      (x) =>
+        '<div class="lab-tile"><b>' +
+        esc(x.title) +
+        '</b> · <a rel="noopener noreferrer" target="_blank" href="' +
+        esc(x.source) +
+        '">Источник</a>' +
+        (x.task
+          ? "<p>" + esc(x.task) + "</p>"
+          : '<form data-role="' +
+            x.id +
+            '">' +
+            field(
+              "Обязанность из описания",
+              "task",
+              'required minlength="8" maxlength="240"',
+            ) +
+            '<button type="submit">Зафиксировать задачу</button></form>') +
+        "</div>",
+    )
+    .join("");
+}
+
+async function checksPanel(root) {
+  let info = await api("validation");
+  const block = (titleText, body) =>
+    '<section class="work-panel"><h2>' +
+    titleText +
+    "</h2>" +
+    body +
+    "</section>";
+  const button = (id, titleText) =>
+    '<button type="button" class="primary" data-check="' +
+    id +
+    '">' +
+    titleText +
+    "</button>";
+  const drawRoles = () => {
+    root.querySelector("[data-roles]").innerHTML = roleCards(info.roles);
+  };
+  const drawVotes = () => {
+    const holder = root.querySelector("[data-samples]");
+    const opened = new Set(
+      [...holder.querySelectorAll("details[open]")].map((el) => el.dataset.num),
+    );
+    holder.innerHTML =
+      "<h3>Мои решения</h3>" +
+      labNumbers(info.reviewer) +
+      info.examples
+        .map((x) => {
+          const result = [...x.hits, ...x.alerts]
+            .map(
+              (h) =>
+                [...info.rules, ...info.risk_rules].find((r) => r.id === h)
+                  .label,
+            )
+            .join(" · ");
+          return (
+            '<details class="lab-tile" data-num="' +
+            x.id +
+            '"' +
+            (opened.has(String(x.id)) ? " open" : "") +
+            "><summary>" +
+            (x.decision ? "✓ " : "") +
+            x.id +
+            ". " +
+            esc(x.label) +
+            " · " +
+            rub(x.amount, true) +
+            "</summary><p>За предыдущую минуту · " +
+            rub(x.previous, true) +
+            ". " +
+            (x.first
+              ? "Крупных переводов этому получателю ещё не было. "
+              : "Крупные переводы уже были. ") +
+            (x.delay ? "Действует задержка после отключения помощника. " : "") +
+            (x.pressure
+              ? "Отправитель сообщил о давлении или просьбе незнакомца."
+              : "") +
+            "</p>" +
+            (x.decision
+              ? item(
+                  "Ваше решение · " +
+                    (x.decision === "pause" ? "Остановить" : "Пропустить"),
+                  "Разметка · " +
+                    (x.risk ? "риск" : "безопасно") +
+                    ". Правила · " +
+                    (result || "нет сигнала"),
+                )
+              : '<div class="work-actions">' +
+                button("pause", "Остановить") +
+                '<button type="button" data-check="pass">Пропустить</button></div>') +
+            "</details>"
+          );
+        })
+        .join("");
+  };
+  root.innerHTML =
+    block(
+      "Антифрод · контрольные переводы",
+      "<p>Учебная выборка. Порог серии за минуту — " +
+        rub(info.minute, true) +
+        ". Без истории крупных переводов срабатывает ранняя пауза от " +
+        info.early_percent +
+        "% порога.</p>" +
+        "<h3>Какие переводы остановлены</h3>" +
+        labNumbers(info.score) +
+        "<p>Обязательная пауза защищает и при обычной покупке. Она сама по себе не означает мошенничество.</p>" +
+        "<details><summary>Сравнить с прежними правилами и проверить влияние ответов</summary>" +
+        "<h3>Только обязательные паузы</h3>" +
+        labNumbers(info.baseline) +
+        "<h3>Новые правила без сообщения о давлении</h3>" +
+        labNumbers(info.unreported_score) +
+        "<h3>Только сигналы риска</h3>" +
+        labNumbers(info.risk_score, true) +
+        "<p>В трёх историях смоделирован ответ отправителя о давлении или просьбе незнакомца. Сумма сама по себе этого не показывает. Доли ошибок рассчитаны отдельно среди безопасных и рискованных примеров. Это не оценка качества на реальных переводах.</p></details>" +
+        "<details><summary>По правилам · " +
+        esc(info.policy) +
+        " / " +
+        esc(info.version.slice(0, 8)) +
+        "</summary>" +
+        "<p>Первый перевод от " +
+        rub(info.large, true) +
+        " требует паузы. Каждое правило проверено отдельно на всём наборе. Совпадения могут пересекаться.</p>" +
+        info.rules
+          .map((x) => "<h3>" + esc(x.label) + "</h3>" + labNumbers(x.score))
+          .join("") +
+        "<h3>Дополнительные сигналы риска</h3>" +
+        info.risk_rules
+          .map(
+            (x) => "<h4>" + esc(x.label) + "</h4>" + labNumbers(x.score, true),
+          )
+          .join("") +
+        "</details>",
+    ) +
+    '<div class="work-grid"><div class="work-list">' +
+    block(
+      "Оценить примеры",
+      '<p>Откройте перевод и примите решение. После сохранения увидите разметку. Ответ для этой версии нельзя изменить.</p><div class="work-list" data-samples></div>',
+    ) +
+    block(
+      "Переходы заявок",
+      "<p>Карта допустимых переходов. Роль, тип дела и документы дополнительно ограничивают действия. Из завершённых дел повторно открыть можно только инцидент с причиной.</p>" +
+        Object.entries(info.transitions)
+          .map(([from, to]) =>
+            item(
+              info.states[from],
+              to.map((k) => info.states[k]).join(" · ") || "Конечное состояние",
+            ),
+          )
+          .join(""),
+    ) +
+    '</div><div class="work-list">' +
+    block(
+      "Контроль ответов Mango AI",
+      "<p>Проверьте расчёты до копейки, работу с неполной историей и разделение профилей. Журнал для проверки создаётся в памяти отдельно от вашего.</p>" +
+        button("ai", "Проверить Mango AI") +
+        '<div class="work-list" data-ai-checks aria-live="polite"></div>',
+    ) +
+    drillPanel(info) +
+    block(
+      "Разбор новых ролей",
+      "<p>Если должность слишком общая, сохраните источник и уточните задачу вручную. Поддерживаются hh.ru, Хабр Карьера, Getmatch и «Работа России». Содержимое ссылки не загружается.</p>" +
+        '<form data-role="">' +
+        field(
+          "Название вакансии",
+          "title",
+          'minlength="2" maxlength="110" required',
+        ) +
+        field(
+          "Ссылка на карточку",
+          "source",
+          'type="url" required maxlength="255" placeholder="https://hh.ru/vacancy/…"',
+        ) +
+        '<button class="secondary" type="submit">Добавить для уточнения</button></form><div data-roles></div><small>Показываем до 50 записей, сначала открытые.</small>',
+    ) +
+    "</div></div>";
+  drawVotes();
+  drawRoles();
+  async function run(control, action) {
+    if (!control || control.disabled || !root.isConnected) return;
+    control.disabled = true;
+    root.closest(".work").querySelector("#work-alert").textContent = "";
+    try {
+      await action();
+    } catch (err) {
+      if (root.isConnected) fail(err);
+    } finally {
+      control.disabled = false;
+    }
+  }
+  root.onclick = (ev) => {
+    const control = ev.target.closest("[data-check]");
+    run(control, async () => {
+      if (control.dataset.check === "ai") {
+        const result = await api("validation/ai", {});
+        root.querySelector("[data-ai-checks]").innerHTML = aiResults(result);
+      } else {
+        await api("validation/review", {
+          version: info.version,
+          sample: Number(control.closest("[data-num]").dataset.num),
+          decision: control.dataset.check,
+        });
+        info = await api("validation");
+        drawVotes();
+      }
+    });
+  };
+  root.onsubmit = (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    run(form.querySelector("button"), async () => {
+      const id = form.dataset.role;
+      await api(
+        "validation/roles" + (id ? "/" + id : ""),
+        Object.fromEntries(new FormData(form)),
+      );
+      info = await api("validation");
+      form.reset();
+      drawRoles();
+    });
+  };
+}

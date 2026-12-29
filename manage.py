@@ -60,6 +60,7 @@ def run():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
     sub.add_parser("demo")
+    sub.add_parser("practice", help="Демо в пустой базе с распределёнными ролями")
     add = sub.add_parser("user")
     add.add_argument("name")
     add.add_argument("--label")
@@ -101,8 +102,22 @@ def run():
     ):
         raise ValueError("Нет рабочей базы")
     s.setup()
-    if args.mode == "demo":
-        for user, pwd in demo().items():
+    if args.mode in ("demo", "practice"):
+        if args.mode == "practice" and os.getenv("PAYMENT_MODE", "offline") != "offline":
+            raise ValueError("Практикум доступен только при PAYMENT_MODE=offline")
+        users = demo()
+        if args.mode == "practice":
+            with s.db(True) as c:
+                for team in controls.TEAMS:
+                    controls.change(c, "anna", "agent", team)
+                controls.change(c, "max", "auditor")
+                controls.change(c, "alex", "ops")
+                controls.change(c, "anna", "hr")
+                controls.change(c, "anna", "read", "alex")
+                controls.change(c, "anna", "payroll", "alex")
+                for right in ("read", "issue", "fulfill", "finance", "export"):
+                    controls.change(c, "vera", right, "alex")
+        for user, pwd in users.items():
             print(user, pwd)
     elif args.mode == "backup":
         print(recovery.snapshot(args.filename, args.directory))

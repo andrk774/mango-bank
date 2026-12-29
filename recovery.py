@@ -33,8 +33,12 @@ def integrity(c):
         ).fetchone()
     ):
         raise ValueError("Нарушена парность переводов")
+    # Read unindexed sent.tx once. COALESCE keeps the value but drops
+    # ledger's implicit collation, preserving the comparison sent.tx = l.tx.
     if c.execute(
-        """SELECT 1 FROM ledger l WHERE counterparty IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sent WHERE tx=l.tx)"""
+        """SELECT 1 FROM ledger l WHERE counterparty IS NOT NULL
+           AND (l.tx IS NULL OR coalesce(l.tx,NULL) NOT IN
+                (SELECT tx FROM sent WHERE tx IS NOT NULL))"""
     ).fetchone():
         raise ValueError("Проводка без перевода")
     if c.execute("PRAGMA user_version").fetchone()[0] >= 2:
@@ -54,6 +58,12 @@ def integrity(c):
 
 
 def sanitize(c):
+    if c.execute("PRAGMA user_version").fetchone()[0] >= 6:
+        c.execute("DELETE FROM guard_visibility")
+        c.execute("DELETE FROM family_handover")
+        c.execute(
+            "UPDATE guard_consent SET status='invited',updated=0 WHERE status='accepted'"
+        )
     if c.execute("PRAGMA user_version").fetchone()[0] >= 5:
         c.execute("DELETE FROM family_access WHERE accepted IS NULL")
     for t in ("sessions", "attempts", "oidc"):
@@ -91,9 +101,17 @@ def snapshot(filename, folder=None):
             closing(sqlite3.connect(draft)) as copy,
         ):
             original.backup(copy)
+            created = s.now()
             copy.execute("PRAGMA journal_mode=DELETE")
             copy.execute("PRAGMA foreign_keys=ON")
             sanitize(copy)
+            # Persist the creation time in the snapshot, not its filesystem timestamp.
+            copy.execute(
+                "CREATE TABLE IF NOT EXISTS snapshot_time (created INTEGER NOT NULL)"
+            )
+            copy.execute("DELETE FROM snapshot_time")
+            copy.execute("INSERT INTO snapshot_time VALUES(?)", (created,))
+            copy.commit()
         os.link(draft, target)
     return target
 
@@ -127,6 +145,23 @@ def balances(c):
     return personal, journal, wallets, shared
 
 
+def bill_states(c):
+    return tuple(c.execute("SELECT id, status FROM bills ORDER BY id"))
+
+
+def created_at(c):
+    if not c.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='snapshot_time'"
+    ).fetchone():
+        return None
+    count, created = c.execute(
+        "SELECT count(*),min(created) FROM snapshot_time"
+    ).fetchone()
+    if count != 1 or not isinstance(created, int) or created < 0:
+        raise ValueError("Некорректное время создания копии")
+    return created
+
+
 def restore(filename, folder):
     start = time.monotonic()
     source = Path(filename).resolve(strict=True)
@@ -147,8 +182,15 @@ def restore(filename, folder):
             copy.execute("PRAGMA foreign_keys=ON")
             before = integrity(copy)
             accounts = balances(copy)
+            statuses = bill_states(copy)
+            created = created_at(copy)
+            if created is not None:
+                copy.execute("DROP TABLE snapshot_time")
+                copy.commit()
             controls.migrate(copy)
             sanitize(copy)
+            if statuses != bill_states(copy):
+                raise ValueError("Статусы счетов после восстановления изменились")
             if before != integrity(copy) or accounts != balances(copy):
                 raise ValueError("Суммы после миграции изменились")
             if any(
@@ -164,10 +206,13 @@ def restore(filename, folder):
         at=s.now(),
         seconds=round(time.monotonic() - start, 3),
         totals=before,
+        statuses=True,
+        backup_age_seconds=max(0, s.now() - created) if created is not None else None,
     )
 
 
 def drill(copy):
+    started = time.monotonic()
     with tempfile.TemporaryDirectory(dir=s.HOME) as tmp:
         info = restore(copy, Path(tmp) / "drill")
         with closing(sqlite3.connect(Path(tmp) / "drill" / "bank.db")) as c:
@@ -205,31 +250,56 @@ with s.db() as c:
         )
         info.update(login=True, relations=True, balances=True)
         del info["restored"]
+    info["drill_seconds"] = round(time.monotonic() - started, 3)
     with s.db(True) as c:
+        c.execute(
+            """INSERT INTO practice_drills(at,age,ms,entries,bills) VALUES(?,?,?,?,?)""",
+            (
+                s.now(),
+                info["backup_age_seconds"],
+                round(info["drill_seconds"] * 1000),
+                info["totals"]["ledger"][0],
+                info["totals"]["bills"][0],
+            ),
+        )
         controls.event(c, "maintenance", "restore.verified")
     return info
 
 
+def newest(folder):
+    # Prefer dated snapshots. Old copies can be ordered only by file modification time.
+    files = []
+    for path in Path(folder).glob("*.sqlite"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with closing(
+            sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
+        ) as c:
+            stamp = created_at(c)
+        files.append((path, stamp))
+    return max(
+        files,
+        default=(None, None),
+        key=lambda x: (x[1] is not None, x[1] or 0, x[0].stat().st_mtime_ns, x[0].name),
+    )
+
+
 def status(folder):
     root = Path(folder)
-    latest = max(
-        (p.stat().st_mtime for p in root.glob("*.sqlite") if p.is_file()), default=None
-    )
+    _, stamp = newest(root)
     with s.db() as c:
         last = c.execute(
             "SELECT max(at) FROM audit WHERE event='restore.verified'"
         ).fetchone()[0]
     return dict(
         free_bytes=shutil.disk_usage(root).free,
-        backup_age_seconds=int(s.now() - latest) if latest else None,
+        backup_age_seconds=max(0, s.now() - stamp) if stamp is not None else None,
         restore_age_seconds=s.now() - last if last else None,
     )
 
 
 def latest(folder):
-    files = [
-        p for p in Path(folder).glob("*.sqlite") if p.is_file() and not p.is_symlink()
-    ]
-    if not files:
+    path, _ = newest(folder)
+    if path is None:
         raise ValueError("Нет копии для испытания")
-    return drill(max(files, key=lambda p: p.stat().st_mtime_ns))
+    return drill(path)

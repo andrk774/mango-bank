@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from pydantic import Field
 
 import store as s
+import transfer_guard as tg
 from controls import Input, event, rows
 from personal import today
 
@@ -173,19 +174,9 @@ def undo(req: Request, batch: str, d: Undo):
         return dict(deleted=deleted)
 
 
-def needs_pause(c, n, d):
-    return (
-        d.amount >= 8000000
-        and not c.execute(
-            "SELECT 1 FROM ledger WHERE name=? AND counterparty=? AND amount<0 AND abs(amount)>=8000000",
-            (n, d.recipient),
-        ).fetchone()
-    )
-
-
-def hold(c, n, d):
+def existing_hold(c, n, d):
     key = str(d.key)
-    fp = s.digest(d.model_dump_json())
+    fp = tg.fingerprint(d)
     prior = c.execute("SELECT * FROM holds WHERE owner=? AND k=?", (n, key)).fetchone()
     if prior:
         if (
@@ -195,7 +186,13 @@ def hold(c, n, d):
         ):
             s.error("Заявка закрыта или изменена", 409)
         return prior["id"]
-    if needs_pause(c, n, d):
+
+
+def hold(c, n, d, reason, ready):
+    # Caller replays existing requests before checking the new preview.
+    key = str(d.key)
+    fp = tg.fingerprint(d)
+    if reason:
         pid = uuid.uuid4().hex
         c.execute(
             "INSERT INTO holds VALUES(?,?,?,?,?,?,?,?,?,'waiting')",
@@ -207,8 +204,8 @@ def hold(c, n, d):
                 d.recipient,
                 d.amount,
                 d.note,
-                s.now() + 60,
-                s.now() + 900,
+                ready,
+                max(s.now() + 900, ready + 120),
             ),
         )
         return pid

@@ -8,6 +8,7 @@ function clearDesk() {
   deskDay = "";
   deskTab = "help";
   jobFilter = {};
+  workSection = "checks";
 }
 const stamp = (t) =>
   t
@@ -164,26 +165,138 @@ function helpTab(x) {
     )
   );
 }
+const discrepancyNames = {
+  currency: "Валюта",
+  shop: "Магазин",
+  amount: "Сумма",
+  remote: "Номер платежа",
+  status: "Статус",
+  refund: "Возврат",
+  unknown: "Идентификатор не подтверждён",
+  missing: "Нет в реестре",
+};
+function differences(fields) {
+  return Object.entries(fields || {})
+    .map(([field, d]) =>
+      item(
+        discrepancyNames[field],
+        "Ожидалось " +
+          (d.expected ?? "неизвестно") +
+          " · в реестре " +
+          (d.actual ?? "неизвестно") +
+          (d.delta != null ? " · разница " + d.delta + " коп." : ""),
+      ),
+    )
+    .join("");
+}
+function riskTab(v) {
+  return (
+    section(
+      "Контроль оплат",
+      group(
+        v.alerts,
+        (r) =>
+          item(
+            names[r.gateway] +
+              " · " +
+              modes[r.mode] +
+              " · " +
+              (r.kind === "api" ? "Ошибка API" : "Ожидание более 15 минут"),
+            stamp(r.opened) +
+              (r.closed ? " · восстановлено " + stamp(r.closed) : " · активно"),
+          ),
+        "Нет предупреждений",
+      ) +
+        v.delays
+          .map((r) =>
+            item(
+              r.reason + " · " + r.age,
+              names[r.gateway] +
+                " · " +
+                modes[r.mode] +
+                " · " +
+                r.count +
+                " шт. · " +
+                rub(r.total),
+            ),
+          )
+          .join("") +
+        group(
+          v.queue,
+          (r) =>
+            item(
+              r.id,
+              "Попыток — " +
+                r.tries +
+                " · возраст " +
+                Math.floor(r.age / 60) +
+                " мин · " +
+                (r.due ? "проверка " + stamp(r.due) : "нужна ручная проверка"),
+              choose("inspect", "Счёт", r.id),
+            ),
+          "Нет ожидающих оплат",
+        ) +
+        (v.paid.length
+          ? "<details><summary>Проверить поздние возвраты</summary><p>Выберите тестовый счёт. Сначала показаны те, которые давно не проверяли.</p>" +
+            v.paid
+              .map((r) =>
+                item(
+                  r.title + " · " + r.id,
+                  names[r.gateway] + " · сверка " + stamp(r.checked),
+                  choose("recheck", "Сверить ещё раз", r.id),
+                ),
+              )
+              .join("") +
+            "</details>"
+          : ""),
+      choose("desk", "Обновить", "store"),
+    ) +
+    section(
+      "Сигналы риска",
+      group(v.signals, (f) =>
+        item(
+          f.evidence + " · v" + f.version,
+          f.bill +
+            " · " +
+            (verdicts[f.decision] || "Новый") +
+            (f.reviewer ? " · @" + f.reviewer : "") +
+            (f.proposed
+              ? " · нужна вторая проверка «" + verdicts[f.proposed] + "»"
+              : ""),
+          choose("inspect", "Счёт", f.bill) +
+            choose("verdict", "Разобрать", f.id),
+        ),
+      ),
+    )
+  );
+}
 function shopTab(x) {
   const v = x.shop;
-  const rights = data.rights;
+  const shopRightNames = rights,
+    caps = data.rights;
   return (
     section(
       "Подключение магазина",
-      item(
-        "@" + v.owner,
-        rights
-          .map(
-            (k) =>
-              ({
-                issue: "Выставление",
-                check: "Сверка",
-                export: "Экспорт",
-                read: "Чтение",
-              })[k],
+      item("@" + v.owner, caps.map((k) => shopRightNames[k]).join(" · ")) +
+        "<details><summary>Мои права на действия</summary>" +
+        Object.entries({
+          issue: "Создать счёт и получить ссылку",
+          check: "Сверить оплату и разобрать сигнал",
+          fulfill: "Отметить выдачу",
+          export: "Выгрузить продажи в CSV",
+          finance: "Сверить выплату",
+          payroll: "Проверить зарплатный реестр",
+        })
+          .map(([k, action]) =>
+            item(
+              action,
+              caps.includes(k)
+                ? "Доступно"
+                : "Требуется право «" + rights[k] + "»",
+            ),
           )
-          .join(" · "),
-      ) +
+          .join("") +
+        "</details>" +
         ["yookassa", "tbank"]
           .map((k) =>
             item(
@@ -220,51 +333,38 @@ function shopTab(x) {
               v4bracket(r),
           ),
         ) +
-        (rights.includes("export")
-          ? `<a class="btn secondary" href="/api/shop.csv?day=${x.day}&amp;shop=${esc(data.owner)}">Выгрузить CSV</a>`
+        (caps.includes("export")
+          ? btn("v4shopCsv", "Выгрузить CSV", "Download", "secondary", x.day)
           : "") +
-        (rights.includes("check") && v.gateways.length > 1
+        (caps.includes("check") && v.gateways.length > 1
           ? choose("registry", "Сверить реестр")
           : ""),
       choose("day", "Дата"),
     ) +
     section(
-      "Контроль оплат",
-      group(
-        v.alerts,
-        (r) =>
-          item(
-            names[r.gateway] +
-              " · " +
-              modes[r.mode] +
-              " · " +
-              (r.kind === "api" ? "Ошибка API" : "Ожидание более 15 минут"),
-            stamp(r.opened) +
-              (r.closed ? " · восстановлено " + stamp(r.closed) : " · активно"),
-          ),
-        "Нет предупреждений",
-      ) +
-        group(v.queue, (r) =>
-          item(
-            r.id,
-            "Попыток — " +
-              r.tries +
-              " · возраст " +
-              Math.floor(r.age / 60) +
-              " мин · " +
-              (r.due ? "проверка " + stamp(r.due) : "нужна ручная проверка"),
-            choose("inspect", "Счёт", r.id),
-          ),
-        ),
-      choose("desk", "Обновить", "store"),
-    ) +
-    section(
-      "Сигналы риска",
-      group(v.signals, (f) =>
+      "Возвраты, подтверждённые за день",
+      group(v.refunds, (r) =>
         item(
-          f.evidence + " · v" + f.version,
-          f.bill + " · " + (verdicts[f.decision] || "Новый"),
-          rights.includes("check") ? choose("verdict", "Разобрать", f.id) : "",
+          names[r.gateway] + " · " + modes[r.mode],
+          r.count +
+            " сверок · " +
+            (r.total == null ? "Сумма неизвестна" : rub(r.total)) +
+            v4bracket(r),
+        ),
+      ),
+    ) +
+    (caps.includes("check") ? riskTab(v) : "") +
+    section(
+      "Оплата счетов по неделе создания",
+      group(v.cohorts, (r) =>
+        item(
+          "С " + r.week + " · " + names[r.gateway] + " · " + modes[r.mode],
+          r.paid +
+            " из " +
+            r.count +
+            " · " +
+            ((100 * r.paid) / r.count).toFixed(1) +
+            "%",
         ),
       ),
     ) +
@@ -286,12 +386,14 @@ function shopTab(x) {
         "Учебные счета исключены",
       ),
     ) +
-    section(
-      "История событий",
-      group(v.traces, (t) =>
-        item(t.event + " · " + stamp(t.at), t.ref + " · " + t.environment),
-      ),
-    )
+    (caps.includes("check")
+      ? section(
+          "История событий",
+          group(v.traces, (t) =>
+            item(t.event + " · " + stamp(t.at), t.ref + " · " + t.environment),
+          ),
+        )
+      : "")
   );
 }
 function scheduleTab(x) {
@@ -499,6 +601,7 @@ function deskView() {
   if (!x) return "";
   const tabs = {
     help: ["Поддержка", helpTab],
+    workplace: ["Практикум банка", workShell],
     agenda: ["Встречи и заявки", scheduleTab],
     career: ["Mango Career", jobTab],
     school: [
@@ -661,14 +764,63 @@ function confirmTime(titleText, path, body) {
     },
   );
 }
+function journalCsv(label, period, category = "") {
+  return btn("v4journalCsv", label, "Download", "secondary", JSON.stringify({month: period, category}));
+}
+
+// Keep an open report or search in place, including its filters and pagination.
+async function exportCsv(button, path, description, body) {
+  const status = document.createElement("div");
+  status.className = "csv-status";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-atomic", "true");
+  if (modal.open) {
+    modal.querySelector(".csv-status")?.remove();
+    (button.closest(".deskitem") || button).after(status);
+  } else {
+    dialog("Выгрузка CSV", `<b>${esc(description)}</b>`);
+    $("#action").prepend(status);
+  }
+  status.textContent = "Готовим CSV…";
+  status.scrollIntoView({block: "nearest"});
+  const visible = () => modal.open && status.isConnected && !status.closest("[hidden]");
+  try {
+    const {file, name} = await api(path, body, data.owner, payTimeout(), async response => {
+      if (response.status !== 200 || !/^text\/csv(?:;|$)/i.test(response.headers.get("Content-Type"))) {
+        throw Error("Сервер не вернул CSV.");
+      }
+      status.textContent = "Получаем CSV с сервера…";
+      const file = await response.blob();
+      const header = response.headers.get("Content-Disposition");
+      const name = header?.match(/filename="?([\w-]+\.csv)"?/i)?.[1] || "mango.csv";
+      if (!file.size) throw Error("Сервер вернул пустой файл.");
+      return {file, name};
+    });
+    if (!visible()) return;
+    const a = document.createElement("a");
+    a.download = name;
+    a.href = URL.createObjectURL(file);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    a.click();
+    status.textContent = `Передали ${name} браузеру. Проверьте список загрузок.`;
+  } catch (error) {
+    if (!data) throw error;
+    if (!visible()) return;
+    status.classList.add("csv-error");
+    status.textContent = "Не удалось выгрузить CSV. " +
+      (error.name === "Error" ? error.message : "Проверьте подключение и повторите попытку.");
+  }
+}
+
 async function monthly(category = "", page = 0) {
-  const query = "month=" + month + "&category=" + encodeURIComponent(category);
+  const period = month;
+  const query = new URLSearchParams({month: period, category});
   const r = await api("report?" + query + "&page=" + page);
   const sum = r.groups
     .filter((g) => !category || g.category === category)
     .reduce((n, e) => n + e.count, 0);
   dialog(
-    "Отчёт за " + month,
+    "Отчёт за " + period,
     "<p>Личный журнал · " +
       r.period.start +
       " — " +
@@ -680,7 +832,7 @@ async function monthly(category = "", page = 0) {
         "В этом месяце нет записей и лимитов",
       ) +
       (category ? choose("report", "Все категории") : "") +
-      `<a class="btn secondary" href="/api/export?${esc(query)}">CSV · ${esc(category || "весь месяц")}</a>` +
+      journalCsv("CSV · " + (category || "весь месяц"), period, category) +
       transactions(r.items) +
       (page
         ? choose("pg", "Назад", JSON.stringify([category, page - 1]))
@@ -740,16 +892,44 @@ async function deskAction(a, id) {
       "Не оплачивайте повторно. Дождитесь сверки у продавца.";
     return;
   }
+  if (a === "recheck") {
+    await api("bills/" + id + "/check", {});
+    await load();
+    return detail(await api("bills/" + id));
+  }
   if (a === "registry")
     return dialog(
       "Сверка с реестром",
-      '<p>JSON до 500 строк. Сумма в копейках. Сверка не меняет статус платежа.</p><pre>{"provider":"tbank","mode":"test","lines":[{"order":"…","shop":"…","remote":"…","amount":100,"currency":"RUB","status":"paid"}]}</pre>' +
-        textarea("payload", "Содержимое реестра", 210000),
+      '<p>JSON до 500 строк. Сумма и возврат в копейках. Сверка не меняет статус платежа. Критические расхождения приостанавливают выдачу.</p><pre>{"provider":"tbank","mode":"test","lines":[{"order":"…","shop":"…","remote":"…","amount":100,"refund":0,"currency":"RUB","status":"paid"}]}</pre>' +
+        textarea("payload", "Содержимое реестра", 210000) +
+        "<details><summary>Период и контрольные итоги</summary><p>Для сравнения редакций укажите день. Смещение в минутах от UTC, например 180 для Москвы. Полный реестр проверяется на пропущенные оплаты.</p>" +
+        field("Дата", "day", 'type="date"') +
+        field(
+          "Смещение в минутах",
+          "offset",
+          'type="number" min="-720" max="840"',
+          "0",
+        ) +
+        field("Заявлено строк", "count", 'type="number" min="0"') +
+        field("Заявлено копеек", "total", 'type="number" min="0"') +
+        selectBox("Тип отчёта", "complete", {
+          no: "Выборка",
+          yes: "Полный день",
+        }) +
+        "</details>",
       "Сверить",
       async (d) => {
         let body;
         try {
           body = JSON.parse(d.payload);
+          if (d.day)
+            Object.assign(body, {
+              day: d.day,
+              offset_minutes: Number(d.offset),
+            });
+          if (d.complete === "yes") body.complete = true;
+          if (d.count !== "") body.declared_count = Number(d.count);
+          if (d.total !== "") body.declared_total = Number(d.total);
         } catch {
           throw Error("Проверьте JSON");
         }
@@ -757,31 +937,95 @@ async function deskAction(a, id) {
         await load();
         dialog(
           "Итог сверки",
-          result
-            .map((r) =>
-              item(
-                r.order,
-                r.issues.length
-                  ? "Расхождение · " + r.issues.join(", ")
-                  : "Совпадает",
-              ),
-            )
-            .join(""),
+          (result.rows
+            ? item(
+                result.incomplete
+                  ? "Неполный отчёт · проверьте контрольные итоги"
+                  : "Загружено",
+                result.count + " строк · " + rub(result.total),
+              )
+            : "") +
+            (result.revisions
+              ? ["added", "removed", "changed"]
+                  .map((k, i) =>
+                    item(
+                      ["Добавлены", "Исключены", "Исправлены"][i],
+                      result.revisions[k].join(", ") || "—",
+                    ),
+                  )
+                  .join("")
+              : "") +
+            group(
+              result.rows || result,
+              (r) =>
+                item(
+                  r.order,
+                  r.issues.length
+                    ? r.issues.map((k) => discrepancyNames[k]).join(", ")
+                    : "Совпадает",
+                ) + differences(r.differences),
+            ),
         );
       },
     );
   if (a === "verdict") {
     const replay = await api("risk/" + id + "/replay");
+    const signal = x.shop.signals.find((f) => String(f.id) === id);
+    const canDecide =
+      !["resolved", "dismiss"].includes(signal.decision) &&
+      !(signal.proposed && signal.reviewer === data.user.name);
     return dialog(
       "Решение по сигналу",
-      "<p>Повтор проверки по сохранённым признакам · v" +
-        replay.version +
-        " · " +
-        (replay.match ? "совпадение" : "не подтверждено") +
-        "</p>" +
-        selectBox("Основание", "reason", verdicts),
-      "Записать",
-      (d) => post("risk/" + id, d),
+      item(
+        signal.evidence,
+        "Повтор проверки по сохранённым признакам · v" +
+          replay.version +
+          " · " +
+          (replay.match ? "совпадение" : "не подтверждено"),
+      ) +
+        differences(replay.differences) +
+        (replay.critical
+          ? "<p>Для закрытия нужны совпадающие решения двух разных проверяющих. До этого выдача приостановлена.</p>"
+          : "") +
+        replay.history
+          .map(
+            (entry) =>
+              "<details><summary>Ранее · " +
+              stamp(entry.closed) +
+              "</summary>" +
+              item(
+                entry.evidence,
+                verdicts[entry.decision] +
+                  " · " +
+                  [entry.first_reviewer, entry.reviewer]
+                    .filter(Boolean)
+                    .join(" и "),
+              ) +
+              differences(entry.differences) +
+              "</details>",
+          )
+          .join("") +
+        (canDecide
+          ? selectBox(
+              "Решение",
+              "reason",
+              signal.proposed
+                ? { [signal.proposed]: verdicts[signal.proposed] }
+                : verdicts,
+            )
+          : ""),
+      canDecide ? "Записать" : "",
+      async (d) => {
+        const reply = await api("risk/" + id, {
+          ...d,
+          revision: replay.revision,
+        });
+        await changed(
+          reply.pending
+            ? "Ожидается решение второго проверяющего"
+            : "Решение записано",
+        );
+      },
     );
   }
   if (a === "ticket")

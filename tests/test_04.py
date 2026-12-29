@@ -371,6 +371,7 @@ class Personal04(Lab):
         self.assertEqual(self.a.post("/api/transfer", json=d).status_code, 409)
         self.add("helper")
         self.post(self.a, "guardian", helper="helper")
+        self.post(self.session("helper"), "helper/owner", action="accept")
         pid = self.post(self.a, "transfer", **dict(d, key=uid()))["hold"]
         with s.db(True) as c:
             c.execute("UPDATE holds SET ready=1")

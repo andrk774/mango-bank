@@ -1,6 +1,7 @@
 """Capability checks and additive schema for a 0.1 installation."""
 
 import os
+import sqlite3
 import uuid
 
 from fastapi import APIRouter, Request
@@ -8,12 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import schema4
 import schema5
+import schema6
+import merchant_schema
 import store as s
 from schema3 import SCHEMA as EXTRA
 
 router = APIRouter()
 
-VERSION = 5
+VERSION = 7
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grants(name TEXT REFERENCES profiles,role TEXT,scope TEXT,PRIMARY KEY(name,role,scope));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,event TEXT,ref TEXT,environment TEXT);
@@ -68,31 +71,55 @@ def event(c, actor, action, ref="", mode="local"):
     )
 
 
+def apply_schema(c, script):
+    # executescript() can commit a pending BEGIN IMMEDIATE. Let SQLite identify
+    # statement boundaries, including literals and triggers containing ';'.
+    statement = ""
+    for part in script.split(";"):
+        statement += part
+        if not statement.strip():
+            continue
+        statement += ";"
+        if sqlite3.complete_statement(statement):
+            c.execute(statement)
+            statement = ""
+    if statement.strip():
+        raise ValueError("Незавершённая инструкция миграции")
+
+
 def migrate(c):
-    old = c.execute("PRAGMA user_version").fetchone()[0]
-    if old > VERSION:
-        raise ValueError("База новее приложения")
-    c.executescript(
-        "BEGIN IMMEDIATE;\n"
-        + s.SCHEMA
-        + SCHEMA
-        + EXTRA
-        + schema4.SCHEMA
-        + schema5.SCHEMA
-    )
-    # One tracking row per legacy bill, never use creation as a payment timestamp.
-    if old < 2:
-        c.execute(
-            """INSERT OR IGNORE INTO checks(bill,due)
-          SELECT id, CASE WHEN gateway!='demo' AND remote IS NOT NULL AND status IN ('pending','unknown') THEN created END FROM bills"""
-        )
-    c.execute("PRAGMA user_version=5")
-    c.commit()
+    import planning_lab
+    import shiftbook
+    import validation_lab
+    import workcases
+
+    c.execute("BEGIN IMMEDIATE")
+    with c:
+        # A second instance must see the version committed by the first one.
+        old = c.execute("PRAGMA user_version").fetchone()[0]
+        if old > VERSION:
+            raise ValueError("База новее приложения")
+        for script in (
+            s.SCHEMA, SCHEMA, EXTRA, schema4.SCHEMA, schema5.SCHEMA,
+            schema6.SCHEMA, merchant_schema.SCHEMA,
+            planning_lab.SCHEMA, shiftbook.SCHEMA, workcases.SCHEMA, validation_lab.SCHEMA,
+        ):
+            apply_schema(c, script)
+        # One tracking row per legacy bill. Creation isn't a payment timestamp.
+        if old < 2:
+            c.execute(
+                """INSERT OR IGNORE INTO checks(bill,due)
+                SELECT id, CASE WHEN gateway!='demo' AND remote IS NOT NULL AND status IN ('pending','unknown') THEN created END FROM bills"""
+            )
+        if old < 6:
+            # Previous helpers did not explicitly agree.
+            c.execute("UPDATE permissions SET state='revoked' WHERE state='pending'")
+        c.execute(f"PRAGMA user_version={VERSION}")
 
 
-RIGHTS = {"read", "issue", "check", "export", "payroll", "finance"}
+RIGHTS = {"read", "issue", "check", "fulfill", "export", "payroll", "finance"}
 TEAMS = {"payment", "identity", "import", "general"}
-STAFF = {"ops", "hr", "manager", "lead", "agent"}
+STAFF = {"ops", "hr", "manager", "lead", "agent", "auditor"}
 
 
 def has(c, name, role, scope=""):
@@ -116,7 +143,7 @@ def change(c, n, role, scope="", grant=True, actor=None):
         if (
             grant
             and c.execute(
-                "SELECT 1 FROM grants WHERE name=? AND role IN ('read','issue','check','export','payroll','finance')",
+                "SELECT 1 FROM grants WHERE name=? AND role IN ('read','issue','check','fulfill','export','payroll','finance')",
                 (n,),
             ).fetchone()
         ):
@@ -128,11 +155,11 @@ def change(c, n, role, scope="", grant=True, actor=None):
                 (n,),
             )
             c.execute(
-                "DELETE FROM sessions WHERE name IN (SELECT name FROM grants WHERE scope=? AND role IN ('read','issue','check','export','payroll','finance'))",
+                "DELETE FROM sessions WHERE name IN (SELECT name FROM grants WHERE scope=? AND role IN ('read','issue','check','fulfill','export','payroll','finance'))",
                 (n,),
             )
             c.execute(
-                "DELETE FROM grants WHERE scope=? AND role IN ('read','issue','check','export','payroll','finance')",
+                "DELETE FROM grants WHERE scope=? AND role IN ('read','issue','check','fulfill','export','payroll','finance')",
                 (n,),
             )
             c.execute("DELETE FROM approvals WHERE owner=?", (n,))
@@ -149,6 +176,18 @@ def change(c, n, role, scope="", grant=True, actor=None):
             can_read = has(c, n, "read", scope)
             if grant and role != "read" and not can_read:
                 raise ValueError("Сначала предоставьте право просмотра")
+            if not grant and role in ("read", "check"):
+                c.execute(
+                    """DELETE FROM risk_votes WHERE actor=? AND flag IN
+                       (SELECT f.id FROM flags f JOIN bills b ON f.bill=b.id WHERE b.name=?)""",
+                    (n, scope),
+                )
+                c.execute(
+                    """UPDATE flags SET decision=NULL,reviewer=NULL WHERE reviewer=?
+                       AND decision IN ('review','escalate')
+                       AND bill IN (SELECT id FROM bills WHERE name=?)""",
+                    (n, scope),
+                )
             if role == "read" and (not grant or not can_read):
                 # A new delegation must not inherit rights left by older CLI revocations.
                 c.executemany(
@@ -220,8 +259,10 @@ def shops(c, name):
     result = {}
     for r in c.execute(
         """SELECT p.*,g.role FROM grants g JOIN profiles p ON p.name=g.scope
-              WHERE g.name=? AND p.merchant=1 AND p.example=? ORDER BY p.name""",
-        (name, account["example"]),
+              WHERE g.name=? AND p.merchant=1 AND p.example=?
+                AND NOT EXISTS(SELECT 1 FROM shop_limits l WHERE l.name=g.name
+                               AND l.owner=g.scope AND l.expires<=?) ORDER BY p.name""",
+        (name, account["example"], s.now()),
     ):
         if r["role"] in RIGHTS:
             profile = dict(r)

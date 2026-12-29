@@ -95,9 +95,9 @@ def report(
         )
         budgets = rows(c, "SELECT * FROM budgets WHERE name=? AND month=?", n, month)
         plans = {b["category"]: b["amount"] for b in budgets}
-        for category in sorted(plans.keys() - {g["category"] for g in groups}):
+        for planned in sorted(plans.keys() - {g["category"] for g in groups}):
             groups.append(
-                dict(name=n, month=month, category=category, income=0, spent=0, count=0)
+                dict(name=n, month=month, category=planned, income=0, spent=0, count=0)
             )
         current = month == today.isoformat()[:7]
         actual = (

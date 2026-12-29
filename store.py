@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS attempts(addr TEXT PRIMARY KEY,hits INTEGER,expires I
 CREATE TABLE IF NOT EXISTS profiles(
  name TEXT PRIMARY KEY REFERENCES users, label TEXT NOT NULL, merchant INTEGER NOT NULL DEFAULT 0, example INTEGER NOT NULL DEFAULT 0,
  suffix TEXT NOT NULL, frozen INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS card_designs(
+ name TEXT PRIMARY KEY REFERENCES profiles ON DELETE CASCADE,
+ design TEXT NOT NULL CHECK(design IN ('ocean','lagoon','sunset')));
 CREATE TABLE IF NOT EXISTS ledger(
  id INTEGER PRIMARY KEY, tx TEXT NOT NULL, name TEXT NOT NULL REFERENCES profiles, counterparty TEXT, 
  amount INTEGER NOT NULL CHECK(amount!=0), title TEXT NOT NULL, category TEXT NOT NULL, day TEXT NOT NULL, UNIQUE(tx,name));
@@ -76,8 +79,8 @@ def setup():
         import controls
 
         c.commit()
-        c.execute("PRAGMA journal_mode=WAL")
         controls.migrate(c)
+        c.execute("PRAGMA journal_mode=WAL")
 
 
 def password(raw, salt):

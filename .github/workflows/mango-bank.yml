@@ -22,7 +22,15 @@ jobs:
         env:
           BANK_RELEASE_OWNER: ${{ github.repository_owner }}
       - run: python -m playwright install --with-deps chromium
-      - run: python tests/browser.py
+      - name: Check browser flows on demo accounts
+        run: |
+          python tests/browser.py
+          python tests/payments_browser.py
+          python tests/card_browser.py
+          python tests/history_browser.py
+          python tests/payment_status_browser.py
+          python tests/practice_browser.py
+          node tests/import_check.cjs
         env:
           BANK_CHROMIUM: ""
       - run: docker compose config --quiet && docker compose build web

@@ -176,6 +176,39 @@ class Pilot(Lab):
         tick("2027-04-29")
         self.assertEqual(len(self.get(self.a, "state")["notices"]), 1)
 
+    def test_meeting_retention_includes_notifications(self):
+        slot = (s.now() // 1800 + 2) * 1800
+        self.post(self.a, "schedule", at=slot, channel="chat")
+        self.post(self.b, "schedule", at=slot + 1800, channel="text")
+        with patch.object(s, "now", return_value=slot - 60):
+            settlement.tick()
+        with patch.object(s, "now", return_value=slot + 3599):
+            self.assertEqual(self.get(self.a, "state")["notices"][0]["ref"], str(slot))
+        with patch.object(s, "now", return_value=slot + 3600):
+            # Reads respect the boundary even between two maintenance ticks.
+            self.assertEqual(self.get(self.a, "state")["notices"], [])
+            self.assertEqual(self.desk(self.a)["meetings"], [])
+            settlement.tick()
+            self.assertEqual(self.desk(self.b)["meetings"][0]["slot"], slot + 1800)
+            with s.db() as c:
+                for table in ("meetings", "meeting_preferences", "notices"):
+                    self.assertIsNone(c.execute(
+                        f"SELECT 1 FROM {table} WHERE owner='owner'"
+                    ).fetchone())
+
+    def test_legacy_meeting_notices_removed_without_touching_other_kinds(self):
+        slot = str(s.now() - 7200)
+        with s.db(True) as c:
+            c.executemany(
+                "INSERT INTO notices(owner,kind,ref,at) VALUES('owner',?,?,?)",
+                [(kind, slot, s.now()) for kind in ("meeting", "bill")],
+            )
+        settlement.tick()
+        settlement.tick()
+        with s.db() as c:
+            left = c.execute("SELECT kind FROM notices WHERE owner='owner'").fetchall()
+        self.assertEqual([row[0] for row in left], ["bill"])
+
     def test_meeting_choice_no_reason(self):
         manager = self.add("manager", False, "manager")
         at = (s.now() // 1800 + 2) * 1800
@@ -193,7 +226,10 @@ class Pilot(Lab):
 
     def pending(self):
         self.post(self.a, "guardian", helper="client")
-        args = dict(key=uid(), recipient="client", amount=500, note="private")
+        self.post(self.b, "helper/owner", action="accept")
+        if not hasattr(self, "recipient"):
+            self.recipient = self.add("recipient")
+        args = dict(key=uid(), recipient="recipient", amount=500, note="private")
         pid = self.post(self.a, "transfer", **args)["pending"]
         self.assertEqual(self.post(self.a, "transfer", **args)["pending"], pid)
         return args, pid

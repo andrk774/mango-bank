@@ -61,13 +61,29 @@ def summary(c, n):
             (n, s.now()),
         ).fetchone()[0],
         pending=c.execute(
-            "SELECT count(*) FROM permissions WHERE helper=? AND state='pending' AND expires>?",
-            (n, s.now()),
+            """SELECT (SELECT count(*) FROM permissions p JOIN guardians g ON p.owner=g.owner AND p.helper=g.helper
+                JOIN guard_consent a ON a.owner=g.owner AND a.status='accepted'
+                WHERE p.helper=? AND p.state='pending' AND p.expires>?)
+                + (SELECT count(*) FROM guardians g JOIN guard_consent a USING(owner) WHERE helper=? AND status='invited')""",
+            (n, s.now(), n),
         ).fetchone()[0],
     )
 
 
 class Search(Input):
+    minimum: int | None = Field(default=None, ge=0, le=10**12, strict=True)
+    maximum: int | None = Field(default=None, ge=0, le=10**12, strict=True)
+    direction: Literal["credit", "debit", ""] = ""
+    exact: str = Field(default="", max_length=64)
+    bill_status: Literal[
+        "", "paid", "pending", "cancelled", "unknown", "refunded", "partial_refund"
+    ] = ""
+    mode: Literal["", "demo", "test", "live"] = ""
+    gateway: Literal["", "demo", "tbank", "yookassa"] = ""
+    boundary: dict[Literal["entries", "ledger", "bills"], int] = Field(
+        default_factory=dict
+    )
+
     source: Literal["all", "ledger", "entries", "bills"] = "all"
     q: str = ""
     category: str = Field(default="", max_length=32)
@@ -108,21 +124,46 @@ def find(req: Request, d: Search):
         if re.fullmatch(r"[0-9]{1,10}([,.][0-9]{1,2})?", term):
             rub, _, kop = term.replace(",", ".").partition(".")
             cents = int(rub) * 100 + int(kop.ljust(2, "0"))
+        if d.minimum is not None and d.maximum is not None and d.maximum < d.minimum:
+            s.error("Проверьте границы суммы")
+        if (d.bill_status or d.gateway or d.mode) and source != "bills":
+            s.error("Для фильтров магазина выберите «Счета магазина»")
+        boundary = {}
+
+        def cutoff(table, owner):
+            last = c.execute(
+                f"SELECT coalesce(max(rowid),0) FROM {table} WHERE name=?", (owner,)
+            ).fetchone()[0]
+            boundary[table] = max(0, min(last, d.boundary.get(table, last)))
+            return boundary[table]
+
         queries = []
         args = []
         for table, key in (("ledger", "tx"), ("entries", "cast(id as text)")):
             if source in (table, "all"):
                 queries.append(
-                    f"SELECT '{table}' source,{key} ref,day,title,amount,category detail FROM {table} WHERE name=?"
+                    f"SELECT '{table}' source,{key} ref,day,title,amount,category detail FROM {table} WHERE name=? AND rowid<=?"
                 )
-                args.append(n)
+                args.extend((n, cutoff(table, n)))
         if source == "bills" or (source == "all" and p and not category):
             if not p or download and "export" not in caps:
                 s.error("Нет полномочий магазина", 403)
             queries.append("""SELECT 'bills' source,b.id ref,date(b.created,'unixepoch') day,b.title,b.amount,
                        b.mode||' · '||b.status||coalesce(' · '||a.external,'') detail
-                       FROM bills b LEFT JOIN partners a ON a.bill=b.id WHERE b.name=?""")
-            args.append(p["name"])
+                       FROM bills b LEFT JOIN partners a ON a.bill=b.id WHERE b.name=? AND b.rowid<=?
+                       AND (?='' OR b.status=?) AND (?='' OR b.mode=?) AND (?='' OR b.gateway=?)""")
+            args.extend(
+                [
+                    p["name"],
+                    cutoff("bills", p["name"]),
+                    d.bill_status,
+                    d.bill_status,
+                    d.mode,
+                    d.mode,
+                    d.gateway,
+                    d.gateway,
+                ]
+            )
         c.create_function("normalized", 1, insights.normalize)
         c.create_function("fold", 1, lambda text: str(text).casefold())
         sql = (
@@ -130,7 +171,9 @@ def find(req: Request, d: Search):
             + " UNION ALL ".join(queries)
             + """) WHERE day BETWEEN ? AND ?
            AND (?='' OR normalized(detail)=?)
-           AND (instr(fold(title||' '||detail||' '||ref),?) OR abs(amount)=?) ORDER BY day DESC,source,ref DESC"""
+           AND (instr(fold(title||' '||detail||' '||ref),?) OR abs(amount)=?)
+           AND abs(amount) BETWEEN ? AND ? AND (?='' OR ref=?)
+           AND (?='' OR CASE WHEN amount<0 THEN 'debit' ELSE 'credit' END=?)"""
         )
         args.extend(
             [
@@ -142,9 +185,56 @@ def find(req: Request, d: Search):
                 cents,
             ]
         )
+        args.extend(
+            [
+                d.minimum or 0,
+                d.maximum if d.maximum is not None else 2**63 - 1,
+                d.exact.strip(),
+                d.exact.strip(),
+                d.direction,
+                d.direction,
+            ]
+        )
+        ordered = sql + " ORDER BY day DESC,source,ref DESC"
         if not download:
-            found = rows(c, sql + " LIMIT 51 OFFSET ?", *args, page * 50)
-            return dict(items=found[:50], more=len(found) > 50, parsed=parsed)
+            found = rows(c, ordered + " LIMIT 51 OFFSET ?", *args, page * 50)
+            totals = rows(
+                c,
+                "SELECT source,count(*) count,sum(amount) total FROM ("
+                + sql
+                + ") GROUP BY source ORDER BY source",
+                *args,
+            )
+            statement = None
+            if source == "ledger":
+                opening, credit, debit = c.execute(
+                    """SELECT
+                 coalesce(sum(CASE WHEN day<? THEN amount ELSE 0 END),0),
+                 coalesce(sum(CASE WHEN day>=? AND amount>0 THEN amount ELSE 0 END),0),
+                 coalesce(sum(CASE WHEN day>=? AND amount<0 THEN -amount ELSE 0 END),0)
+                 FROM ledger WHERE name=? AND rowid<=? AND day<=?""",
+                    (
+                        *([str(start or dt.date.min)] * 3),
+                        n,
+                        boundary["ledger"],
+                        str(end or dt.date.max),
+                    ),
+                ).fetchone()
+                statement = dict(
+                    opening=opening,
+                    credit=credit,
+                    debit=debit,
+                    closing=opening + credit - debit,
+                )
+            return dict(
+                items=found[:50],
+                more=len(found) > 50,
+                parsed=parsed,
+                totals=totals,
+                statement=statement,
+                boundary=boundary,
+            )
+        sql = ordered
         out = io.StringIO()
         writer = csv.writer(out, delimiter=";")
         writer.writerow(["source", "id", "day", "title", "rub", "detail"])

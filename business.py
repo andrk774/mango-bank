@@ -6,6 +6,7 @@ import datetime as dt
 import io
 import re
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import Field
@@ -17,7 +18,14 @@ from personal import today
 router = APIRouter()
 
 
+CostType = Literal["purchase", "rent", "marketing", "delivery", "other"]
+CostMode = Literal["demo", "test", "live"]
+
+
 class Expense(Input):
+    bill: str = Field(default="", pattern="^(?:[a-f0-9]{32})?$")
+    mode: CostMode = "demo"
+    category: CostType = "other"
     key: uuid.UUID
     day: dt.date
     amount: int = Field(gt=0, le=1000000000, strict=True)
@@ -32,6 +40,25 @@ def expense(req: Request, d: Expense):
         owner = shop(c, actor, "finance", req)[0]["name"]
         if d.day > today():
             s.error("Расход ещё не наступил")
+        tags = (d.mode, d.bill or None, d.category)
+        if d.original:
+            source = c.execute(
+                """SELECT coalesce(t.mode,'demo'),t.bill,coalesce(t.category,'other')
+                   FROM expenses e LEFT JOIN expense_tags t ON t.expense=e.id
+                   WHERE e.id=? AND e.owner=?""",
+                (d.original, owner),
+            ).fetchone()
+            if not source:
+                s.error("Проверьте исходный расход", 409)
+            tags = tuple(source)
+        elif (
+            d.bill
+            and not c.execute(
+                "SELECT 1 FROM bills WHERE id=? AND name=? AND mode=?",
+                (d.bill, owner, d.mode),
+            ).fetchone()
+        ):
+            s.error("Проверьте номер заказа и режим", 409)
         values = (
             str(d.day),
             d.title,
@@ -43,7 +70,10 @@ def expense(req: Request, d: Expense):
             (owner, str(d.key)),
         ).fetchone()
         if old:
-            if old[1:] != values:
+            previous = c.execute(
+                "SELECT mode,bill,category FROM expense_tags WHERE expense=?", (old[0],)
+            ).fetchone()
+            if old[1:] != values or tuple(previous or ("demo", None, "other")) != tags:
                 s.error("Этот запрос уже использован", 409)
             return {"id": old[0]}
         if d.original:
@@ -58,8 +88,41 @@ def expense(req: Request, d: Expense):
             "INSERT INTO expenses(owner,actor,day,title,amount,original,k) VALUES(?,?,?,?,?,?,?)",
             (owner, actor, *values, str(d.key)),
         ).lastrowid
+        c.execute("INSERT INTO expense_tags VALUES(?,?,?,?)", (eid, *tags))
         event(c, actor, "expense.refund" if d.original else "expense.add", eid)
         return {"id": eid}
+
+
+class Budget(Input):
+    category: CostType
+    mode: CostMode
+    month: str = Field(pattern=r"^[0-9]{4}-(?:0[1-9]|1[0-2])$")
+    amount: int = Field(strict=True, gt=0, le=1000000000)
+
+
+@router.post("/api/shop/budget")
+def budget(req: Request, d: Budget):
+    with s.db(True) as c:
+        n = s.user(c, req)
+        owner = shop(c, n, "finance", req)[0]["name"]
+        c.execute(
+            "INSERT OR REPLACE INTO shop_budgets VALUES(?,?,?,?,?)",
+            (owner, d.month, d.category, d.mode, d.amount),
+        )
+        event(c, n, "shop.budget", owner, d.mode)
+        return {"ok": True}
+
+
+class BreakEven(Input):
+    margin: int = Field(strict=True, gt=0, le=1000000000)
+    fixed: int = Field(strict=True, ge=0, le=1000000000)
+
+
+@router.post("/api/shop/break-even")
+def break_even(req: Request, d: BreakEven):
+    with s.db() as c:
+        shop(c, s.user(c, req), "finance", req)
+        return {"count": (d.fixed + d.margin - 1) // d.margin}
 
 
 class Rate(Input):
@@ -77,7 +140,7 @@ def reserve(req: Request, d: Rate):
 
 
 @router.get("/api/business")
-def business(req: Request):
+def business(req: Request, mode: CostMode | None = None):
     with s.db() as c:
         p, caps = shop(c, s.user(c, req), "read", req)
         owner = p["name"]
@@ -93,9 +156,11 @@ def business(req: Request):
         income = rows(
             c,
             """SELECT mode,gateway,count(*) count,sum(net) total,sum(net IS NULL) unknown FROM sales
-           WHERE name=? AND status IN ('paid','partial_refund') AND paid IS NOT NULL AND date(paid,'unixepoch') BETWEEN ? AND ?
+           WHERE name=? AND (? IS NULL OR mode=?) AND status IN ('paid','partial_refund') AND paid IS NOT NULL AND date(paid,'unixepoch') BETWEEN ? AND ?
            GROUP BY mode,gateway ORDER BY mode,gateway""",
             owner,
+            mode,
+            mode,
             str(first),
             str(now),
         )
@@ -110,8 +175,12 @@ def business(req: Request):
                 end = start.replace(day=days)
                 items = rows(
                     c,
-                    "SELECT id,day,title,amount,original,actor FROM expenses WHERE owner=? AND day BETWEEN ? AND ? ORDER BY day DESC,id DESC",
+                    """SELECT id,day,title,amount,original,actor,t.mode,t.bill,t.category FROM expenses e
+                       LEFT JOIN expense_tags t ON t.expense=e.id
+                       WHERE owner=? AND (? IS NULL OR t.mode=?) AND day BETWEEN ? AND ? ORDER BY day DESC,id DESC""",
                     owner,
+                    mode,
+                    mode,
                     str(start),
                     str(end),
                 )
@@ -125,27 +194,51 @@ def business(req: Request):
                 )
         return dict(
             periods=periods,
+            budgets=(
+                rows(
+                    c,
+                    """SELECT b.*,coalesce((SELECT sum(e.amount) FROM expenses e
+              JOIN expense_tags t ON t.expense=e.id WHERE e.owner=b.owner AND t.category=b.category
+              AND t.mode=b.mode AND substr(e.day,1,7)=b.month),0) spent
+              FROM shop_budgets b WHERE owner=? AND (? IS NULL OR mode=?) ORDER BY month DESC""",
+                    owner,
+                    mode,
+                    mode,
+                )
+                if "finance" in caps
+                else []
+            ),
             rate=rate,
             income=income,
             start=first,
             cutoff=now,
-            refundable=rows(
-                c,
-                """SELECT e.id,e.title,e.day,e.amount+coalesce(sum(r.amount),0) available FROM expenses e
+            refundable=(
+                rows(
+                    c,
+                    """SELECT e.id,e.title,e.day,e.amount+coalesce(sum(r.amount),0) available FROM expenses e
             LEFT JOIN expenses r ON r.original=e.id WHERE e.owner=? AND e.original IS NULL GROUP BY e.id HAVING available>0 ORDER BY e.day DESC""",
-                owner,
-            )
-            if "finance" in caps
-            else [],
-            reviews=rows(
-                c, "SELECT * FROM opinions WHERE owner=? ORDER BY id DESC", owner
-            )
-            if "check" in caps
-            else [],
+                    owner,
+                )
+                if "finance" in caps
+                else []
+            ),
+            reviews=(
+                rows(
+                    c,
+                    """SELECT o.*,coalesce(t.days,90) days,
+                       julianday(?)-julianday(coalesce(o.day,date(o.created,'unixepoch')))>=coalesce(t.days,90) stale
+                       FROM opinions o LEFT JOIN review_terms t ON t.review=o.id WHERE owner=? ORDER BY id DESC""",
+                    str(now),
+                    owner,
+                )
+                if "check" in caps
+                else []
+            ),
         )
 
 
 class Review(Input):
+    days: int = Field(default=90, strict=True, gt=0, le=3650)
     party: str = Field(min_length=1, max_length=80)
     source: str = Field(max_length=150)
     day: dt.date | None = None
@@ -171,6 +264,7 @@ def review(req: Request, d: Review):
                 s.now(),
             ),
         ).lastrowid
+        c.execute("INSERT INTO review_terms VALUES(?,?)", (rid, d.days))
         event(c, n, "review.add", rid)
         return {"id": rid}
 
@@ -194,6 +288,7 @@ def remove(req: Request, rid: int, d: Removal):
 
 
 class Payroll(Input):
+    previous: str = Field(default="", max_length=30000)
     text: str = Field(max_length=30000)
     expected: int = Field(gt=0, le=50000000000, strict=True)
 
@@ -202,12 +297,31 @@ class Payroll(Input):
 def payroll(req: Request, d: Payroll):
     with s.db() as c:
         shop(c, s.user(c, req), "payroll", req)
-    reader = csv.reader(
-        io.StringIO(d.text.lstrip("\ufeff")), delimiter=";", strict=True
-    )
-    ids = set()
+    current, errors = parse_payroll(d.text)
+    total = sum(current.values())
+    if total != d.expected:
+        errors.append("Контрольная сумма не совпадает")
+    result = dict(count=len(current), total=total, errors=errors)
+    if d.previous:
+        prior, issues = parse_payroll(d.previous)
+        errors.extend(["Предыдущий реестр · " + x for x in issues])
+        missing = sorted(prior.keys() - current.keys())
+        if missing:
+            errors.append("Пропущены коды · " + ", ".join(missing))
+        result.update(
+            missing=missing,
+            added=sorted(current.keys() - prior.keys()),
+            changed=sorted(
+                k for k in prior.keys() & current.keys() if prior[k] != current[k]
+            ),
+        )
+    return dict(result, ok=not errors)
+
+
+def parse_payroll(text):
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=";", strict=True)
+    ids = {}
     errors = []
-    total = 0
     try:
         if next(reader, None) != ["code", "kopecks"]:
             s.error("Заголовок должен быть code;kopecks")
@@ -225,10 +339,7 @@ def payroll(req: Request, d: Payroll):
             elif line[0] in ids:
                 errors.append(f"Строка {reader.line_num}. Повтор кода")
             else:
-                ids.add(line[0])
-                total += int(line[1])
+                ids[line[0]] = int(line[1])
     except csv.Error:
         s.error("Проверьте кавычки в CSV")
-    if total != d.expected:
-        errors.append("Контрольная сумма не совпадает")
-    return dict(count=len(ids), total=total, errors=errors, ok=not errors)
+    return ids, errors

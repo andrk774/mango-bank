@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def server():
+def server(seed="demo"):
     with tempfile.TemporaryDirectory() as tmp:
         env = {"BANK_HOME": tmp, "PAYMENT_MODE": "offline", "PATH": os.environ["PATH"]}
         for name in ("PYTHONPATH", "PYTHONUTF8"):
@@ -35,7 +35,7 @@ def server():
         users = dict(
             row.split()
             for row in subprocess.check_output(
-                [*cmd, "manage.py", "demo"], cwd=ROOT, env=env, text=True
+                [*cmd, "manage.py", seed], cwd=ROOT, env=env, text=True
             ).splitlines()
         )
         with socket.socket() as sock:

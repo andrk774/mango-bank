@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from playwright.sync_api import expect
 
 
 def read_page(page, labels):
@@ -119,7 +120,7 @@ def exercise(page, act, fill, submit, done, fit, resize, shot):
     dialog("Снята")
     act("close")
     act("payroll")
-    page.fill("textarea", "code;kopecks\nTEST-001;10000")
+    page.fill("textarea[name=text]", "code;kopecks\nTEST-001;10000")
     fill("expected", "100")
     submit()
     dialog("Итог совпадает")
@@ -142,6 +143,8 @@ def exercise(page, act, fill, submit, done, fit, resize, shot):
     )
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")
+    assert page.evaluate("document.activeElement.name==='order'")
     page.keyboard.press("Shift+Tab")
     assert page.evaluate("document.activeElement.name==='amount'")
     page.keyboard.press("Control+a")
@@ -229,12 +232,24 @@ def preview04(page, base, act, fill, submit, resize, shot):
     page.click("nav [data-act=bills]")
     act("issue")
     fill("title", "Монтаж освещения")
+    fill("order", "DEMO-701")
     act("v4add")
+    fill("sku", "L-201")
     fill("product", "Светильник")
     fill("quantity", "2")
     fill("price", "500.05")
     fill("discount", "0.11")
     fill("delivery", "0.01")
+    act("v4catalog")
+    page.wait_for_selector("#toast:has-text('Товар сохранён')")
+    act("v4draft")
+    page.wait_for_selector("#toast:has-text('Состав сохранён')")
+    act("v4remove")
+    act("v4restore")
+    page.wait_for_selector("dialog input[name=price]")
+    fill("price", "0")
+    act("v4product")
+    expect(page.locator("dialog[open] input[name=price]").first).to_have_value("500.05")
     submit()
     visible("Проверьте счёт")
     shot("items")
@@ -242,7 +257,24 @@ def preview04(page, base, act, fill, submit, resize, shot):
     visible("Номер заказа")
     act("paid")
     visible("Отметить выдачу")
+    act("v4ready")
+    fill("packed0", "1")
+    submit()
+    visible("не хватает 1")
+    fill("packed0", "2")
+    submit()
+    visible("Готов к выдаче")
+    act("close")
+    act("v4queue")
+    visible("DEMO-701")
+    page.locator('dialog .deskitem:has-text("DEMO-701") [data-act=detail]').click()
+    visible("Отметить выдачу")
+    suffix = page.locator("dialog code").inner_text()[-4:]
     act("v4issue")
+    fill("suffix", "zzzz")
+    submit()
+    visible("не совпадают")
+    fill("suffix", suffix)
     submit()
     visible("Выдача №")
     act("v4payout")
@@ -256,7 +288,14 @@ def preview04(page, base, act, fill, submit, resize, shot):
     visible("Что требует внимания")
     shot("attention")
     act("close")
-    page.wait_for_function("navigator.serviceWorker.controller !== null")
+    assert page.evaluate("""async () => {
+      const sw = navigator.serviceWorker;
+      if (sw.controller) return true;
+      return new Promise(resolve => {
+        const timeout=setTimeout(()=>resolve(false), 5000);
+        sw.addEventListener("controllerchange",()=>{clearTimeout(timeout);resolve(!!sw.controller)}, {once:true});
+      });
+    }""")
     manifest = page.evaluate(
         "async()=>await(await fetch(document.querySelector('link[rel=manifest]').href)).json()"
     )
@@ -328,6 +367,8 @@ def preview041(page, base, users, act, fill, submit, resize, shot):
     page.wait_for_selector("dialog:has-text('Продукты к ужину')")
     act("familyInvite")
     fill("login", "anna")
+    submit()
+    page.wait_for_selector("dialog:has-text('Проверьте видимость')")
     submit()
     page.wait_for_selector("[data-act=familyRevoke]")
     member = page.context.browser.new_page(

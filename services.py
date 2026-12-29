@@ -18,6 +18,8 @@ router = APIRouter()
 router.include_router(support.router)
 router.include_router(career.router)
 
+MEETING_RETENTION = 3600
+
 
 def maintenance(c):
     now = s.now()
@@ -37,7 +39,14 @@ def maintenance(c):
         (now - 30 * 86400,),
     )
     c.execute("DELETE FROM notices WHERE at<?", (now - 30 * 86400,))
-    c.execute("DELETE FROM meetings WHERE slot<?", (now - 3600,))
+    c.execute("DELETE FROM meetings WHERE slot<=?", (now - MEETING_RETENTION,))
+    # Older installations may retain a slot in a notice after deleting the meeting.
+    c.execute(
+        """DELETE FROM notices WHERE kind='meeting' AND NOT EXISTS (
+           SELECT 1 FROM meetings AS m
+           WHERE m.owner=notices.owner AND CAST(m.slot AS TEXT)=notices.ref
+        )"""
+    )
     c.execute(
         "DELETE FROM reminders WHERE bill IN (SELECT id FROM bills WHERE status!='pending')"
     )
@@ -98,7 +107,7 @@ def desk(req: Request, day: dt.date | None = None):
             account = cfg[0] + "/account/#/account-security/device-activity"
         seller = None
         if p:
-            seller = settlement.report(c, p, day)
+            seller = settlement.report(c, p, day, caps)
             seller["approval"] = rows(
                 c, "SELECT gateway,at FROM approvals WHERE owner=?", p["name"]
             )
@@ -123,8 +132,10 @@ def desk(req: Request, day: dt.date | None = None):
             ),
             meetings=rows(
                 c,
-                "SELECT slot,notified,channel FROM meetings LEFT JOIN meeting_preferences USING(owner) WHERE owner=?",
+                """SELECT slot,notified,channel FROM meetings LEFT JOIN meeting_preferences
+                   USING(owner) WHERE owner=? AND slot>?""",
                 n,
+                s.now() - MEETING_RETENTION,
             ),
             consultation=rows(
                 c,
@@ -177,6 +188,7 @@ def export(req: Request, day: dt.date):
                     total,
                 ]
             )
+        settlement.used(c, p["name"], n, "export")
         event(c, n, "shop.export", day.isoformat())
     return Response(
         buf.getvalue().encode("utf-8-sig"),

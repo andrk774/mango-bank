@@ -5,6 +5,25 @@
   align-items: start;
 }
 .pay-column { display: grid; gap: 20px; min-width: 0; }
+.pay-progress:empty { display: none; }
+.pay-check {
+  align-self: center;
+  width: 60px;
+  height: 60px;
+  color: #087659;
+  background: #def8ef;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pay-check path {
+    stroke-dasharray: 1;
+    animation: pay-confirm .34s ease-out;
+  }
+  @keyframes pay-confirm {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+}
 .pay-methods { grid-column: 1 / -1; padding-block: 19px; }
 .pay-shortcuts { display: flex; align-items: center; gap: 7px; }
 .pay-shortcuts .mini { display: none; }

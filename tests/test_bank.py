@@ -117,6 +117,25 @@ class Bank(unittest.TestCase):
         self.assertEqual(sorted(statuses), [200, 409])
         self.assertEqual(self.state()["balance"], 2400000)
 
+    def test_card_design_is_personal_and_does_not_change_balance_or_freeze(self):
+        before = self.state()
+        self.assertEqual(before["card_design"], "ocean")
+        self.a.post("/api/card", json={"frozen": True}).raise_for_status()
+        for style in ["lagoon", "sunset"]:
+            self.a.post("/api/card/design", json={"design": style}).raise_for_status()
+            self.assertEqual(self.state()["card_design"], style)
+        for payload in [{"design": "invalid"}, {"design": "ocean", "name": "bob"}]:
+            self.assertEqual(self.a.post("/api/card/design", json=payload).status_code, 422)
+        stale = self.a.post("/api/card/design", json={"design": "ocean"},
+                            headers={"X-Mango-User": "bob"})
+        self.assertEqual(stale.status_code, 409)
+        db.setup()
+        after = self.state()
+        self.assertEqual(after["card_design"], "sunset")
+        self.assertTrue(after["user"]["frozen"])
+        self.assertEqual(before["balance"], after["balance"])
+        self.assertEqual(self.state(self.b)["card_design"], "ocean")
+
     def test_card(self):
         for d in [
             dict(self.tx, amount=1.1),

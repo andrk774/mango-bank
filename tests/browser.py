@@ -122,6 +122,22 @@ with tempfile.TemporaryDirectory() as tmp:
                 done()
                 page.click('nav [data-act="payments"]')
                 page.click('.pay-rail [data-act="send"]')
+                act("guardSettings")
+                fill("daily", "900")
+                fill("minute", "700")
+                page.select_option('dialog select[name="only"]', "yes")
+                page.fill('dialog textarea[name="allowed"]', "anna")
+                shot("guard")
+                submit()
+                done()
+                act("guardSettings")
+                assert page.input_value('dialog input[name="daily"]') == "900.00"
+                assert page.input_value('dialog textarea[name="allowed"]') == "anna"
+                fill("daily", "")
+                fill("minute", "")
+                page.select_option('dialog select[name="only"]', "no")
+                submit()
+                done()
                 fill("recipient", "anna")
                 fill("amount", "105,45")
                 with page.expect_request(base + "/api/transfer/preview") as preview:
@@ -149,7 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     + day
                     + ";Зарплата;125000;Зарплата\n"
                     + day
-                    + ";Ужин;-600;Кафе\n"
+                    + ";Ужин 4111 1111 1111 1234;-600;Кафе\n"
                     + day
                     + ";Супермаркет;-8540;Продукты\n"
                 )
@@ -162,8 +178,16 @@ with tempfile.TemporaryDirectory() as tmp:
                         "buffer": raw.encode(),
                     },
                 )
-                submit()
+                fill("first", "0")
+                fill("last", "115770")
+                with page.expect_request(base + "/api/import") as upload:
+                    submit()
+                body = upload.value.post_data_json["text"]
+                assert "4111" not in body and "•••• 1234" in body
                 page.wait_for_selector("dialog:has-text('Проверка выписки')")
+                page.wait_for_selector("dialog:has-text('Расхождение'):has-text('90')")
+                page.wait_for_selector("dialog:has-text('Номера карт скрыты')")
+                shot("masked-statement")
                 submit()
                 done()
                 page.wait_for_selector(".entry:has-text('Супермаркет')")
@@ -171,8 +195,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 resize(360)
                 fit()
                 with page.expect_download() as d:
-                    page.click(".csv a")
+                    page.click(".csv [data-act=v4journalCsv]")
                 assert "Ужин" in d.value.path().read_text()
+                page.wait_for_selector(".csv-status:has-text('Передали')")
+                act("close")
                 act("remove")
                 submit()
                 done()
@@ -308,7 +334,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 pilot_browser.preview041(
                     page, base, users, act, fill, submit, resize, shot
                 )
-                pilot_browser.preview05(page,act,fill,submit,resize,shot)
+                pilot_browser.preview05(page, act, fill, submit, resize, shot)
                 act("logout")
                 page.wait_for_selector("#signin")
                 assert not errors, errors

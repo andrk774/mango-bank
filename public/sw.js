@@ -1,5 +1,5 @@
 "use strict";
-const shell = "mango-bank-static-0.5.0";
+const shell = "mango-bank-static-0.5.0-ui";
 const assets = [
   "offline.html",
   "mango.svg",

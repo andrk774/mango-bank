@@ -1,6 +1,13 @@
 "use strict";
+function familyScope(x) {
+  return (
+    (x.read_only ? "Только чтение" : "Участник") +
+    (x.since ? " · операции с " + x.since : " · вся история") +
+    (x.until_day ? " · доступ по " + x.until_day + " включительно" : "")
+  );
+}
 async function familyList() {
-  const { journals, invites } = await api("families");
+  const { journals, invites, blocked } = await api("families");
   const own = journals.some((j) => j.owner === data.user.name);
   dialog(
     "Семейные журналы",
@@ -10,10 +17,26 @@ async function familyList() {
           group(invites, (x) =>
             item(
               x.title,
-              "@" + x.owner + " · до " + stamp(x.expires),
+              "@" +
+                x.owner +
+                " · приглашение до " +
+                stamp(x.expires) +
+                " · " +
+                familyScope(x),
               choose("familyAccept", "Принять", x.id) +
-                choose("familyDecline", "Отклонить", x.id),
+                choose("familyDecline", "Отклонить", x.id) +
+                choose(
+                  "familyBlock",
+                  "Отклонить и запретить новые приглашения",
+                  x.id,
+                ),
             ),
+          )
+        : "") +
+      (blocked.length
+        ? "<h3>Приглашения отключены</h3>" +
+          group(blocked, (n) =>
+            item("@" + n, "", choose("familyUnblock", "Разрешить", n)),
           )
         : "") +
       "<h3>Доступные журналы</h3>" +
@@ -30,36 +53,99 @@ async function familyList() {
       (!own ? choose("familyNew", "Создать журнал") : ""),
   );
 }
-async function openFamily(fid, page = 0) {
-  const x = await api("families/" + fid + "?page=" + page);
+async function openFamily(fid, page = 0, author = "", category = "") {
+  const x = await api(
+    "families/" +
+      fid +
+      "?page=" +
+      page +
+      "&author=" +
+      encodeURIComponent(author) +
+      "&category=" +
+      encodeURIComponent(category),
+  );
   const owner = x.owner === data.user.name;
   dialog(
     x.title,
-    '<div class="family-total"><small>Общий остаток за всё время</small><h2>' +
+    '<div class="family-total"><small>' +
+      (author || category
+        ? "Автор · " +
+          esc(author || "все") +
+          " · категория " +
+          esc(category || "любая")
+        : "Общий остаток " + (x.since ? "с " + esc(x.since) : "за всё время")) +
+      "</small><h2>" +
       rub(x.balance) +
       "</h2><span>Владелец @" +
       esc(x.owner) +
       "</span></div>" +
-      btn("familyEntry", "Общая операция", "Plus", "primary", fid) +
+      (x.read_only
+        ? "<p>" +
+          (x.archived ? "Журнал в архиве" : "Доступ только для чтения") +
+          "</p>"
+        : btn("familyEntry", "Общая операция", "Plus", "primary", fid)) +
+      (x.until_day
+        ? "<p>Доступ по " + esc(x.until_day) + " включительно</p>"
+        : "") +
       (owner
-        ? choose("familyInvite", "Пригласить по логину", fid) +
+        ? (x.archived
+            ? ""
+            : choose("familyInvite", "Пригласить по логину", fid) +
+              choose("familyArchive", "В архив", fid)) +
           (x.members.length
             ? "<h3>Доступ</h3>" +
               group(x.members, (m) =>
                 item(
                   "@" + m.member,
                   m.accepted
-                    ? "Участник"
+                    ? familyScope(m)
                     : "Приглашение до " + stamp(m.expires),
-                  choose(
-                    "familyRevoke",
-                    m.accepted ? "Отозвать доступ" : "Отменить приглашение",
-                    fid + "/" + m.id,
-                  ),
+                  (m.accepted &&
+                  !x.archived &&
+                  !m.read_only &&
+                  !m.since &&
+                  !m.until_day
+                    ? x.offer === m.id
+                      ? choose(
+                          "familyHandover",
+                          "Отменить передачу",
+                          fid + "/" + m.id + "/cancel",
+                        )
+                      : choose(
+                          "familyHandover",
+                          "Передать управление",
+                          fid + "/" + m.id + "/offer",
+                        )
+                    : "") +
+                    choose(
+                      "familyRevoke",
+                      m.accepted ? "Отозвать доступ" : "Отменить приглашение",
+                      fid + "/" + m.id,
+                    ),
                 ),
               )
             : "")
-        : choose("familyLeave", "Выйти из журнала", fid)) +
+        : (x.offer
+            ? item(
+                "Вам предлагают управлять журналом",
+                "Решите в течение суток",
+                choose(
+                  "familyHandover",
+                  "Принять управление",
+                  fid + "/" + x.offer + "/accept",
+                ) +
+                  choose(
+                    "familyHandover",
+                    "Отказаться",
+                    fid + "/" + x.offer + "/decline",
+                  ),
+              )
+            : "") +
+          (x.read_only ? "" : choose("familyAlias", "Мой псевдоним", fid)) +
+          choose("familyLeave", "Выйти из журнала", fid)) +
+      (author || category
+        ? choose("familyOpen", "Все авторы", fid)
+        : choose("familyFilter", "Поиск по автору", fid)) +
       "<h3>Общие операции</h3>" +
       group(
         x.entries,
@@ -67,19 +153,43 @@ async function openFamily(fid, page = 0) {
           item(
             e.title + " · " + rub(e.amount),
             e.day + " · " + e.category + " · @" + e.author,
-            e.author === data.user.name
+            e.mine && !x.read_only
               ? choose("familyDelete", "Удалить", fid + "/" + e.id)
               : "",
           ),
         "Пока никто не добавил общих операций",
       ) +
-      (page ? choose("familyPage", "Назад", fid + "/" + (page - 1)) : "") +
-      (x.more ? choose("familyPage", "Далее", fid + "/" + (page + 1)) : "") +
+      (page
+        ? choose(
+            "familyPage",
+            "Назад",
+            fid +
+              "/" +
+              (page - 1) +
+              "/" +
+              encodeURIComponent(author) +
+              "/" +
+              encodeURIComponent(category),
+          )
+        : "") +
+      (x.more
+        ? choose(
+            "familyPage",
+            "Далее",
+            fid +
+              "/" +
+              (page + 1) +
+              "/" +
+              encodeURIComponent(author) +
+              "/" +
+              encodeURIComponent(category),
+          )
+        : "") +
       choose("family", "К списку журналов"),
   );
 }
 async function familyAction(a, id) {
-  const [fid, ref] = id.split("/");
+  const [fid, ref, search, categoryFilter] = id.split("/");
   switch (a) {
     case "family":
       return familyList();
@@ -97,7 +207,62 @@ async function familyAction(a, id) {
     case "familyOpen":
       return openFamily(fid);
     case "familyPage":
-      return openFamily(fid, Number(ref));
+      return openFamily(
+        fid,
+        Number(ref),
+        decodeURIComponent(search || ""),
+        decodeURIComponent(categoryFilter || ""),
+      );
+    case "familyFilter":
+      return dialog(
+        "Операции участника",
+        field("Точный логин или псевдоним", "author", 'maxlength="40"') +
+          field("Категория", "category", 'maxlength="32"'),
+        "Найти",
+        (d) => openFamily(fid, 0, d.author.trim(), d.category.trim()),
+      );
+    case "familyAlias":
+      return dialog(
+        "Псевдоним автора",
+        "<p>Владелец видит логин в списке доступа. Другие участники видят псевдоним. Очистите поле, чтобы показывать логин.</p>" +
+          field("Псевдоним", "alias", 'maxlength="30"'),
+        "Сохранить",
+        async (d) => {
+          await api("families/" + fid + "/alias", d);
+          return openFamily(fid);
+        },
+      );
+    case "familyHandover":
+      return dialog(
+        "Передача управления",
+        "<p>Участник должен иметь полный доступ, не иметь псевдонима и своего журнала. Предложение действует сутки и заменяет предыдущее. После принятия прежний владелец станет обычным участником, а открытые приглашения будут отозваны.</p>",
+        {
+          offer: "Предложить",
+          accept: "Принять управление",
+          cancel: "Отменить передачу",
+          decline: "Отказаться",
+        }[search],
+        async () => {
+          await api("families/" + fid + "/handover", {
+            action: search,
+            invitation: ref,
+          });
+          return openFamily(fid);
+        },
+      );
+    case "familyArchive":
+      return dialog(
+        "Завершить общий учёт?",
+        "<p>Приглашения будут отозваны. Участникам останется чтение истории, новые операции будут недоступны. Вернуть журнал в работу нельзя.</p>",
+        "Завершить",
+        async () => {
+          await api("families/" + fid + "/archive", {});
+          return openFamily(fid);
+        },
+      );
+    case "familyUnblock":
+      await api("families/unblock/" + fid, {});
+      return familyList();
     case "familyInvite":
       return dialog(
         "Приглашение в журнал",
@@ -106,18 +271,46 @@ async function familyAction(a, id) {
           "login",
           'required maxlength="40" autocapitalize="none" autocomplete="off"',
         ) +
-          "<p>Проверьте логин. После принятия участник увидит всю историю этого журнала и сможет добавлять записи. Срок приглашения — 7 дней.</p>",
-        "Пригласить",
+          field("Показывать записи с даты", "since", 'type="date"') +
+          field(
+            "Доступ по дату включительно · UTC",
+            "until",
+            'type="date" min="' + data.today + '"',
+          ) +
+          selectBox("Права", "role", {
+            member: "Чтение и добавление своих записей",
+            viewer: "Только чтение",
+          }) +
+          "<p>Без дат доступна вся история без ограничения срока. Приглашение действует до семи дней.</p>",
+        "Проверить доступ",
         async (d) => {
-          await api("families/" + fid + "/invite", d);
-          return openFamily(fid);
+          const payload = {
+            login: d.login,
+            since: d.since || null,
+            until: d.until || null,
+            read_only: d.role === "viewer",
+          };
+          const result = await api("families/" + fid + "/visibility", payload);
+          return dialog(
+            "Проверьте видимость",
+            item(
+              "@" + d.login,
+              familyScope({ ...payload, until_day: d.until }),
+            ) + item("Доступно записей сейчас", String(result.count)),
+            "Пригласить",
+            async () => {
+              await api("families/" + fid + "/invite", payload);
+              return openFamily(fid);
+            },
+          );
         },
       );
     case "familyAccept":
+    case "familyBlock":
     case "familyDecline": {
       const accepted = a === "familyAccept";
       const x = await api("families/invitations/" + id, {
-        action: accepted ? "accept" : "decline",
+        action: accepted ? "accept" : a === "familyBlock" ? "block" : "decline",
       });
       await load();
       return accepted ? openFamily(x.id) : familyList();
@@ -127,12 +320,18 @@ async function familyAction(a, id) {
       const leave = a === "familyLeave";
       return dialog(
         leave ? "Выйти из журнала?" : "Закрыть доступ?",
-        "<p>Доступ прекратится сразу. Уже добавленные записи сохранятся в журнале.</p>",
+        "<p>Доступ прекратится сразу. Уже добавленные записи сохранятся в журнале.</p>" +
+          (leave
+            ? selectBox("Описания моих записей", "redact", {
+                no: "Сохранить",
+                yes: "Заменить все на нейтральные",
+              })
+            : ""),
         leave ? "Выйти" : "Закрыть доступ",
-        async () => {
+        async (d) => {
           await api(
             "families/" + fid + (leave ? "/leave" : "/remove/" + ref),
-            {},
+            leave ? { redact: d.redact === "yes" } : {},
           );
           return leave ? familyList() : openFamily(fid);
         },
@@ -140,9 +339,10 @@ async function familyAction(a, id) {
     }
     case "familyEntry": {
       const request = key();
-      return dialog(
+      const current = await api("families/" + fid);
+      dialog(
         "Общая операция",
-        '<p class="hint">Запись увидят все участники этого журнала.</p>' +
+        '<p class="hint">Текущие читатели показаны для выбранной даты. Владелец может пригласить новых участников.</p><p id="family-readers" aria-live="polite"></p>' +
           selectBox(
             "Вид операции",
             "sign",
@@ -159,11 +359,26 @@ async function familyAction(a, id) {
           await api("families/" + fid + "/entries", {
             ...row,
             key: request,
+            audience: current.audience,
             amount: money(row.amount, 1000000000) * Number(sign),
           });
           return openFamily(fid);
         },
       );
+      const day = modal.querySelector('[name="day"]');
+      if (current.since) day.min = current.since;
+      day.oninput = () => {
+        modal.querySelector("#family-readers").textContent =
+          "Увидят запись · " +
+          [
+            current.owner,
+            ...current.readers
+              .filter((r) => day.value >= r.since)
+              .map((r) => r.name),
+          ].join(", ");
+      };
+      day.oninput();
+      return;
     }
     case "familyDelete":
       return dialog(

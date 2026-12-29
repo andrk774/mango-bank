@@ -30,9 +30,14 @@ import payment_prefs
 import payments
 import personal
 import planning
+import planning_lab
+import shiftbook
+import validation_lab
+import workcases
 import services
 import settlement
 import store as s
+import transfer_guard as tg
 
 BASE = Path(__file__).parent
 
@@ -63,9 +68,14 @@ for routes in (
     connectors.router,
     operations.router,
     planning.router,
+    tg.router,
     family.router,
     insights.router,
     assistant.router,
+    planning_lab.router,
+    shiftbook.router,
+    validation_lab.router,
+    workcases.router,
 ):
     app.include_router(routes)
 app.mount("/static", StaticFiles(directory=BASE / "public"), name="assets")
@@ -207,15 +217,13 @@ def public_bill(b):
             "gateway",
             "created",
             "status",
-            "url",
         )
     }
-
+    result.update(url=None, can_open=False)
     if b["url"]:
         result["expires"] = expires
         result["domain"] = urlsplit(b["url"]).hostname
-        if b["status"] != "pending" or s.now() >= expires:
-            result["url"] = None
+        result["can_open"] = b["status"] == "pending" and s.now() < expires
     return result
 
 
@@ -237,6 +245,10 @@ def state(req: Request, month: str = ""):
         )
         return dict(
             user={**dict(p), "merchant": bool(owner)},
+            card_design=c.execute(
+                "SELECT COALESCE((SELECT design FROM card_designs WHERE name=?),'ocean')",
+                (n,),
+            ).fetchone()[0],
             owner=owner["name"] if owner else None,
             **personal.summary(c, n),
             shops=[
@@ -252,7 +264,12 @@ def state(req: Request, month: str = ""):
             roles=ctl.roles(c, n),
             preferences=ctl.preference(c, n),
             notices=rows(
-                c, "SELECT * FROM notices WHERE owner=? ORDER BY id DESC LIMIT 8", n
+                c,
+                """SELECT * FROM notices WHERE owner=?
+                   AND (kind!='meeting' OR CAST(ref AS INTEGER)>?)
+                   ORDER BY id DESC LIMIT 8""",
+                n,
+                s.now() - services.MEETING_RETENTION,
             ),
             today=today(),
             month=m,
@@ -293,7 +310,7 @@ def state(req: Request, month: str = ""):
                         public_bill(b)
                         if "issue" in caps
                         and opts.get(b["gateway"], ())[:2] == (b["mode"], b["store"])
-                        else {**public_bill(b), "url": None}
+                        else {**public_bill(b), "can_open": False}
                     )
                     for b in c.execute(
                         "SELECT * FROM bills WHERE name=? ORDER BY rowid DESC LIMIT 100",
@@ -304,6 +321,21 @@ def state(req: Request, month: str = ""):
                 else []
             ),
         )
+
+
+class CardDesign(Input):
+    design: Literal["ocean", "lagoon", "sunset"]
+
+
+@app.post("/api/card/design")
+def card_design(req: Request, d: CardDesign):
+    with s.db(True) as c:
+        c.execute(
+            """INSERT INTO card_designs(name, design) VALUES(?, ?)
+               ON CONFLICT(name) DO UPDATE SET design=excluded.design""",
+            (s.user(c, req), d.design),
+        )
+    return {"design": d.design}
 
 
 class Card(Input):
@@ -320,13 +352,17 @@ def freeze(req: Request, d: Card):
 
 
 class Transfer(Input):
+    # A reported request cannot be submitted or saved. Keep historical fingerprints stable.
+    pressure: bool = Field(default=False, strict=True, exclude=True)
+    expected: str | None = Field(default=None, exclude=True, max_length=64)
+    return_of: str = Field(default="", pattern="^([0-9a-f]{32})?$")
     key: uuid.UUID
     recipient: str = Field(pattern="^[a-z][a-z0-9_.-]{1,39}$")
     amount: int = Field(strict=True, gt=0, le=100000000)
     note: str = Field(default="", max_length=80)
 
 
-def party(c, who, d):
+def party(c, who, d, at):
     target = profile(c, d.recipient)
     if not target or target["example"] != who["example"]:
         s.error("Получатель не найден", 404)
@@ -339,27 +375,32 @@ def party(c, who, d):
     ).fetchone()[0]
     if balance < d.amount:
         s.error("Недостаточно демо-средств", 409)
-    return target
+    return target, balance, tg.validate(c, who["name"], d, at)
 
 
 @app.post("/api/transfer/preview")
 def preview(req: Request, d: Transfer):
     with s.db() as c:
-        target = party(c, profile(c, s.user(c, req)), d)
+        n = s.user(c, req)
+        if d.pressure:
+            return dict(blocked=True, warning=tg.STOP_MESSAGE, alerts=["pressure"])
+        at = s.now()
+        target, balance, helper = party(c, profile(c, n), d, at)
         return dict(
             label=target["label"],
             recipient=target["name"],
-            helper=guardian(c, s.user(c, req)),
-            pause=planning.needs_pause(c, s.user(c, req), d),
+            **tg.explain(c, n, d, balance, helper, at),
         )
 
 
 @app.post("/api/transfer")
 def transfer(req: Request, d: Transfer):
     key = str(d.key)
-    fingerprint = s.digest(d.model_dump_json())
+    fingerprint = tg.fingerprint(d)
     with s.db(True) as c:
         n = s.user(c, req)
+        if d.pressure:
+            s.error(tg.STOP_MESSAGE, 409)
         old = c.execute("SELECT * FROM sent WHERE name=? AND k=?", (n, key)).fetchone()
         if old:
             if old["fingerprint"] != fingerprint:
@@ -376,11 +417,27 @@ def transfer(req: Request, d: Transfer):
             ):
                 s.error("Запрос завершён или изменён", 409)
             return {"pending": prior["id"]}
-        party(c, profile(c, n), d)
-        pid = planning.hold(c, n, d)
+        waiting = planning.existing_hold(c, n, d)
+        if waiting:
+            return {"hold": waiting}
+        at = s.now()
+        target, balance, helper = party(c, profile(c, n), d, at)
+        # Confirm and execute the same decision, even across a minute or UTC day boundary.
+        decision = tg.explain(c, n, d, balance, helper, at)
+        if d.expected is not None and d.expected != decision["expected"]:
+            s.error(
+                "Изменились условия перевода. Проверьте получателя и согласование заново",
+                409,
+            )
+        if d.return_of:
+            c.execute(
+                "INSERT OR IGNORE INTO transfer_returns VALUES(?,?,?)",
+                (n, key, d.return_of),
+            )
+        pid = planning.hold(c, n, d, decision["warning"], decision["ready"])
         if pid:
             return {"hold": pid}
-        return complete_transfer(c, n, d)
+        return complete_transfer(c, n, d, target, helper, at)
 
 
 class Decision(Input):
@@ -391,32 +448,33 @@ class Decision(Input):
 def decide_hold(req: Request, pid: str, d: Decision):
     with s.db(True) as c:
         n = s.user(c, req)
+        at = s.now()
         h = c.execute(
             "SELECT * FROM holds WHERE owner=? AND id=? AND state='waiting' AND expires>?",
-            (n, pid, s.now()),
+            (n, pid, at),
         ).fetchone()
         if not h:
             s.error("Заявка не найдена или закрыта", 404)
         c.execute("UPDATE holds SET state=? WHERE id=?", (d.action, pid))
         if d.action == "cancel":
             return {"cancelled": True}
-        if s.now() < h["ready"]:
+        if at < h["ready"] or (h["amount"] >= tg.LARGE and tg.delay(c, n, at)):
             s.error("Время на отмену ещё не истекло", 409)
-        return complete_transfer(
-            c,
-            n,
-            Transfer(
-                key=h["k"], recipient=h["recipient"], amount=h["amount"], note=h["note"]
-            ),
+        order = Transfer(
+            return_of=tg.original(c, n, h["k"]),
+            key=h["k"],
+            recipient=h["recipient"],
+            amount=h["amount"],
+            note=h["note"],
         )
+        target, _, helper = party(c, profile(c, n), order, at)
+        return complete_transfer(c, n, order, target, helper, at)
 
 
-def complete_transfer(c, n, d):
+def complete_transfer(c, n, d, target, helper, at):
     key = str(d.key)
-    fingerprint = s.digest(d.model_dump_json())
-    helper = guardian(c, n)
+    fingerprint = tg.fingerprint(d)
     if helper:
-        party(c, profile(c, n), d)
         pid = uuid.uuid4().hex
         c.execute(
             "INSERT INTO permissions VALUES(?,?,?,?,?,?,?,?,?,'pending')",
@@ -433,16 +491,19 @@ def complete_transfer(c, n, d):
             ),
         )
         return {"pending": pid}
-    return execute_transfer(c, n, d)
+    return execute_transfer(c, n, d, target, at)
 
 
-def execute_transfer(c, n, d):
+def execute_transfer(c, n, d, target, at):
     key = str(d.key)
-    fingerprint = s.digest(d.model_dump_json())
+    fingerprint = tg.fingerprint(d)
     who = profile(c, n)
-    target = party(c, who, d)
     tx = uuid.uuid4().hex
-    day = today()
+    day = tg.utc_day(at)
+    c.execute(
+        "INSERT INTO transfer_clock VALUES(?,?,?,?,?)",
+        (tx, n, d.recipient, at, d.amount),
+    )
     c.execute("INSERT INTO sent VALUES(?,?,?,?)", (n, key, fingerprint, tx))
     for owner, peer, amount in [
         (n, target, -d.amount),
@@ -483,9 +544,21 @@ def set_guardian(req: Request, d: Guardian):
                 "UPDATE permissions SET state='revoked' WHERE owner=? AND state='pending'",
                 (n,),
             )
+            cfg = tg.options(c, n)
+            if guardian(c, n) and cfg and cfg["cooldown"]:
+                until = s.now() + 900
+                c.execute("INSERT OR REPLACE INTO guard_delay VALUES(?,?)", (n, until))
+                c.execute(
+                    """UPDATE holds SET ready=max(ready,?),expires=max(expires,?)
+                          WHERE owner=? AND state='waiting' AND expires>? AND amount>=?""",
+                    (until, until + 120, n, s.now(), tg.LARGE),
+                )
             c.execute("DELETE FROM guardians WHERE owner=?", (n,))
             if d.helper:
                 c.execute("INSERT INTO guardians VALUES(?,?)", (n, d.helper))
+                c.execute(
+                    "INSERT INTO guard_consent VALUES(?,?,?)", (n, "invited", s.now())
+                )
             ctl.event(c, n, "helper.changed")
         return {"ok": True}
 
@@ -494,20 +567,46 @@ def set_guardian(req: Request, d: Guardian):
 def requests(req: Request):
     with s.db() as c:
         n = s.user(c, req)
+        consent = tg.helper_row(c, n)
         return dict(
             helper=guardian(c, n),
+            status=consent["status"] if consent else None,
+            roles=rows(
+                c,
+                """SELECT g.owner,a.status FROM guardians g JOIN guard_consent a USING(owner)
+                WHERE g.helper=? AND a.status!='left' ORDER BY g.owner""",
+                n,
+            ),
+            history=rows(
+                c,
+                """SELECT p.owner,p.recipient,p.amount,p.state,h.reason,h.decided
+                FROM permissions p JOIN guard_history h ON h.id=p.id JOIN guard_visibility v ON v.id=p.id AND v.owner=p.owner
+                JOIN guardians g ON g.owner=p.owner AND g.helper=p.helper
+                JOIN guard_consent a ON a.owner=g.owner AND a.status='accepted'
+                WHERE p.helper=? AND h.decided>=? AND h.decided>=a.updated AND p.state IN ('allow','deny','review')
+                ORDER BY h.decided DESC,h.rowid DESC LIMIT 100""",
+                n,
+                s.now() - 604800,
+            ),
             incoming=rows(
                 c,
                 """SELECT id,owner,recipient,amount,expires FROM permissions
-            WHERE helper=? AND state='pending' AND expires>? ORDER BY expires""",
+            WHERE helper=? AND state='pending' AND expires>? AND EXISTS (
+              SELECT 1 FROM guardians g JOIN guard_consent a USING(owner)
+              WHERE g.owner=permissions.owner AND g.helper=permissions.helper AND a.status='accepted'
+            ) ORDER BY expires""",
                 n,
                 s.now(),
             ),
             outgoing=rows(
                 c,
-                """SELECT id,helper,recipient,amount,expires,
+                """SELECT p.id,helper,recipient,amount,expires,h.reason,(SELECT original FROM transfer_returns t WHERE t.owner=p.owner AND t.k=p.k) return_of,
             CASE WHEN state='pending' AND expires<=? THEN 'expired' ELSE state END state
-            FROM permissions WHERE owner=? ORDER BY rowid DESC LIMIT 30""",
+            FROM permissions p LEFT JOIN guard_history h ON h.id=p.id WHERE p.owner=? AND
+            ((p.state='pending' AND p.expires>?) OR p.id IN (SELECT id FROM permissions
+              WHERE owner=? ORDER BY rowid DESC LIMIT 30)) ORDER BY p.rowid DESC""",
+                s.now(),
+                n,
                 s.now(),
                 n,
             ),
@@ -515,25 +614,50 @@ def requests(req: Request):
 
 
 class Approval(Input):
-    decision: Literal["allow", "deny", "cancel"]
+    decision: Literal["allow", "deny", "cancel", "review"]
+    reason: Literal["", "recipient", "amount", "other"] = ""
 
 
 @app.post("/api/guardian/{pid}")
 def decide_transfer(req: Request, pid: str, d: Approval):
     with s.db(True) as c:
         n = s.user(c, req)
+        at = s.now()
         r = c.execute(
             "SELECT * FROM permissions WHERE id=? AND state='pending' AND expires>?",
-            (pid, s.now()),
+            (pid, at),
         ).fetchone()
         role = "owner" if d.decision == "cancel" else "helper"
         if not r or n != r[role] or guardian(c, r["owner"]) != r["helper"]:
             s.error("Запрос недоступен", 404)
+        if role == "helper" and tg.helper_row(c, r["owner"])["status"] != "accepted":
+            s.error("Согласие не подтверждено", 409)
         if d.decision == "allow":
+            ctl.require_fresh(c, req)
+            if r["recipient"] == n:
+                s.error("Получатель не может одобрить перевод себе", 409)
             order = Transfer(
-                key=r["k"], recipient=r["recipient"], amount=r["amount"], note=r["note"]
+                return_of=tg.original(c, r["owner"], r["k"]),
+                key=r["k"],
+                recipient=r["recipient"],
+                amount=r["amount"],
+                note=r["note"],
             )
-            execute_transfer(c, r["owner"], order)
+            if (
+                tg.pause(c, r["owner"], order, at)[0].stop
+                and not c.execute(
+                    "SELECT 1 FROM holds WHERE owner=? AND k=? AND state='confirm'",
+                    (r["owner"], r["k"]),
+                ).fetchone()
+            ):
+                s.error("Требуется пауза. Повторите решение позже", 409)
+            target, _, _ = party(c, profile(c, r["owner"]), order, at)
+            execute_transfer(c, r["owner"], order, target, at)
+        if d.reason and d.decision not in ("deny", "review"):
+            s.error("Причина допустима только при отказе или уточнении")
+        c.execute("INSERT INTO guard_history VALUES(?,?,?)", (pid, s.now(), d.reason))
+        if role == "helper":
+            c.execute("INSERT INTO guard_visibility VALUES(?,?)", (pid, r["owner"]))
         c.execute("UPDATE permissions SET state=? WHERE id=?", (d.decision, pid))
         ctl.event(c, n, "helper." + d.decision, pid, "demo")
         return {"ok": True}
@@ -567,6 +691,7 @@ def insert(c, n, e, batch=None):
         c.execute(
             "INSERT INTO originals VALUES(?,?)", (cur.lastrowid, planning.signature(e))
         )
+    return cur.lastrowid
 
 
 @app.post("/api/entries/{id}/edit")
@@ -584,8 +709,8 @@ def edit_entry(req: Request, id: int, d: Entry):
 @app.post("/api/entries")
 def add(req: Request, d: Entry):
     with s.db(True) as c:
-        insert(c, s.user(c, req), normalize(d))
-    return {"ok": True}
+        entry_id = insert(c, s.user(c, req), normalize(d))
+    return {"ok": True, "id": entry_id}
 
 
 @app.post("/api/entries/{id}/delete")
@@ -615,6 +740,7 @@ def budget(req: Request, d: Budget):
 
 
 class Upload(Input):
+    exclude: list[int] = Field(default_factory=list, max_length=500)
     text: str = Field(max_length=200000)
     confirm: str = ""
     overlap: Literal["skip", "keep"] | None = None
@@ -683,7 +809,35 @@ def upload(req: Request, d: Upload):
         matches = journal.overlap(c, n, items)
         fingerprint = s.digest(n + batch + json.dumps(matches))
         if not d.confirm:
+            limits = {}
+            for i, e in enumerate(items):
+                if e["amount"] >= 0:
+                    continue
+                key = (e["day"][:7], e["category"])
+                if key not in limits:
+                    r = c.execute(
+                        """SELECT amount FROM budgets WHERE name=? AND month=? AND category=?""",
+                        (n, *key),
+                    ).fetchone()
+                    limits[key] = None
+                    if r:
+                        spent = c.execute(
+                            "SELECT -coalesce(sum(amount),0) FROM entries WHERE name=? AND substr(day,1,7)=? AND category=? AND amount<0",
+                            (n, *key),
+                        ).fetchone()[0]
+                        limits[key] = dict(
+                            month=key[0],
+                            category=key[1],
+                            limit=r[0],
+                            spent=spent,
+                            entries=[],
+                        )
+                if limits[key]:
+                    limits[key]["entries"].append(
+                        dict(amount=-e["amount"], line=line_numbers[i])
+                    )
             return dict(
+                limits=[v for v in limits.values() if v],
                 duplicates=[dict(items[i], line=line_numbers[i]) for i in matches],
                 count=len(items),
                 sample=items[:5],
@@ -694,8 +848,15 @@ def upload(req: Request, d: Upload):
             s.error("Выписка изменилась", 409)
         if matches and not d.overlap:
             s.error("Выберите действие для совпадающих операций", 409)
+        omit = set(d.exclude)
+        if omit and (
+            d.overlap != "keep" or not omit.issubset({line_numbers[i] for i in matches})
+        ):
+            s.error("Исключать можно только совпадения из текущей проверки", 409)
         kept = [
-            x for i, x in enumerate(items) if d.overlap != "skip" or i not in matches
+            x
+            for i, x in enumerate(items)
+            if line_numbers[i] not in omit and (d.overlap != "skip" or i not in matches)
         ]
         if not kept:
             s.error("Все строки уже есть в журнале", 409)
@@ -754,6 +915,9 @@ def export(req: Request, month: str, category: str = ""):
 
 class Invoice(Input):
     cart: operations.Cart | None = None
+    order: str = Field(
+        default="", pattern=r"^(?:[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9._/-]{0,63})?$"
+    )
     key: uuid.UUID
     title: str = Field(min_length=1, max_length=80)
     amount: int = Field(strict=True, gt=0, le=100000000)
@@ -788,6 +952,12 @@ def create_bill(req: Request, d: Invoice):
         old = c.execute(
             "SELECT * FROM bills WHERE name=? AND k=?", (p["name"], key)
         ).fetchone()
+        if not old and d.order:
+            old = c.execute(
+                """SELECT b.* FROM merchant_orders o JOIN bills b ON b.id=o.bill
+                   WHERE o.owner=? AND b.name=o.owner AND o.external=?""",
+                (p["name"], d.order),
+            ).fetchone()
         if old:
             if (
                 old["title"],
@@ -797,11 +967,16 @@ def create_bill(req: Request, d: Invoice):
                 old["store"],
             ) != (title, d.amount, d.gateway, d.mode, cfg[1]):
                 s.error("Этот запрос уже использован", 409)
-            if operations.cart(c, old["id"]) != (
-                d.cart.model_dump() if d.cart else None
-            ):
+            if operations.order_number(c, old["id"]) != d.order or operations.cart(
+                c, old["id"]
+            ) != (d.cart.model_dump(exclude_defaults=True) if d.cart else None):
                 s.error("Состав изменился", 409)
             return public_bill(old)
+        if c.execute(
+            "SELECT 1 FROM shop_limits WHERE name=? AND owner=? AND ceiling<?",
+            (actor, p["name"], d.amount),
+        ).fetchone():
+            s.error("Сумма превышает лимит. Попросите владельца выставить счёт.", 403)
         bid = uuid.uuid4().hex
         c.execute(
             "INSERT INTO bills(id,name,k,amount,title,gateway,mode,store,status,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -819,9 +994,14 @@ def create_bill(req: Request, d: Invoice):
             ),
         )
         row = owned(c, p, bid)
+        if d.order:
+            c.execute(
+                "INSERT INTO merchant_orders VALUES(?,?,?)", (p["name"], d.order, bid)
+            )
         if d.cart:
             c.execute(
-                "INSERT INTO itemization VALUES(?,?)", (bid, d.cart.model_dump_json())
+                "INSERT INTO itemization VALUES(?,?)",
+                (bid, d.cart.model_dump_json(exclude_defaults=True)),
             )
         settlement.register(c, row, actor)
         if d.gateway == "demo":
@@ -882,7 +1062,7 @@ def check_bill(req: Request, bid: str, d: Check):
         if "issue" not in ctl.shop(c, s.user(c, req), req=req)[1] or payments.enabled(
             c, owner
         ).get(row["gateway"], ())[:2] != (row["mode"], row["store"]):
-            result["url"] = None
+            result["can_open"] = False
         return result
 
 
@@ -912,8 +1092,9 @@ def one_bill(req: Request, bid: str):
             ).fetchone()[0],
             timeline=rows(
                 c,
-                "SELECT at,event FROM audit WHERE ref=? AND (event LIKE 'status.%' OR event LIKE 'checkout.%' OR event LIKE 'check.%' OR event='bill.created') ORDER BY id",
+                "SELECT at,event FROM audit WHERE ref=? AND (event LIKE 'status.%' OR event LIKE 'checkout.%' OR (? AND event LIKE 'check.%') OR event='bill.created') ORDER BY id",
                 bid,
+                "check" in caps,
             ),
             ticket=next(
                 (

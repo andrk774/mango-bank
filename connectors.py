@@ -111,13 +111,16 @@ class Receipt(Input):
 def receipt(d: Receipt):
     with s.db() as c:
         r = c.execute(
-            """SELECT amount,gateway,mode,status,checked FROM receipts r JOIN bills b ON b.id=r.bill
-          JOIN checks j ON j.bill=b.id WHERE r.token=? AND expires>?""",
+            """SELECT amount,gateway,mode,status,checked,refund,net
+               FROM receipts r JOIN sales b ON b.id=r.bill WHERE r.token=? AND expires>?""",
             (s.digest(d.token), s.now()),
         ).fetchone()
         if not r:
             s.error("Срок просмотра истёк", 404)
-        return dict(r)
+        result = dict(r)
+        if r["status"] not in ("partial_refund", "refunded"):
+            del result["refund"], result["net"]
+        return result
 
 
 @router.post("/hooks/yookassa/{key}")
