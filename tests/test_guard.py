@@ -2,9 +2,11 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
+
 from test_release import Lab, uid
-import store as s
+
 import recovery
+import store as s
 
 
 class TransferGuard(Lab):
@@ -17,13 +19,39 @@ class TransferGuard(Lab):
         )
 
     def draft(self, amount=40000, recipient="client"):
-        return dict(key=uid(), amount=amount, recipient=recipient)
+        return {"key": uid(), "amount": amount, "recipient": recipient}
 
     def invite(self):
         helper = self.add("third")
         self.post(self.a, "guardian", helper="third")
         self.post(helper, "helper/owner", action="accept")
         return helper
+
+    def test_invalid_note_rejected_before_preview_hold_or_approval(self):
+        self.invite()
+        self.pref(helper_limit=20_000)
+        for amount in (1_000, 40_000, 8_000_000):
+            order = {**self.draft(amount), "note": "Запрос\tперевода"}
+            for url in ("/api/transfer/preview", "/api/transfer"):
+                with self.subTest(amount=amount, url=url):
+                    self.assertEqual(self.a.post(url, json=order).status_code, 400)
+        self.assertFalse(self.a.get("/api/holds").json()["items"])
+        self.assertFalse(self.a.get("/api/guardian").json()["outgoing"])
+        self.assertEqual(self.a.get("/api/state").json()["balance"], 10_000_000)
+
+    def test_empty_note_is_optional_and_keeps_the_original_request_key(self):
+        for note in ("", "   "):
+            order = {**self.draft(), "note": note}
+            preview = self.post(self.a, "transfer/preview", **order)
+            order["expected"] = preview["expected"]
+            tx = self.post(self.a, "transfer", **order)["tx"]
+            self.assertEqual(self.post(self.a, "transfer", **order)["tx"], tx)
+            with s.db() as c:
+                self.assertEqual(
+                    dict(c.execute("SELECT name,title FROM ledger WHERE tx=?", (tx,))),
+                    {"owner": "client", "client": "owner"},
+                )
+        self.assertEqual(self.a.get("/api/state").json()["balance"], 9_920_000)
 
     def test_split_and_no_double_count(self):
         self.pref(minute=70000)
@@ -46,9 +74,9 @@ class TransferGuard(Lab):
         with ThreadPoolExecutor(2) as pool:
             codes = list(
                 pool.map(
-                    lambda api: api.post(
-                        "/api/transfer", json=self.draft(50000)
-                    ).status_code,
+                    lambda api: (
+                        api.post("/api/transfer", json=self.draft(50000)).status_code
+                    ),
                     [self.a, self.session("owner")],
                 )
             )
@@ -87,6 +115,32 @@ class TransferGuard(Lab):
         result = self.a.post("/api/transfer", json=self.draft())
         self.assertEqual(result.status_code, 409)
         self.assertNotIn("блок", result.text)
+
+    def test_receipt_fields_for_both_parties_and_partial_return(self):
+        s.account("guest", uid(), label="Учебный получатель")
+        guest = self.session("guest")
+        tx = self.post(
+            self.a, "transfer", **self.draft(4000, "guest"), note="Личный комментарий"
+        )["tx"]
+        refund = self.post(guest, "transfer", **self.draft(125, "owner"), return_of=tx)[
+            "tx"
+        ]
+        path = "/api/transfer-receipt/"
+        for api, peer, label in (
+            (self.a, "guest", "Учебный получатель"),
+            (guest, "owner", "owner"),
+        ):
+            for operation in (tx, refund):
+                r = api.get(path + operation).raise_for_status().json()
+                self.assertEqual((r["counterparty"], r["label"]), (peer, label))
+                self.assertEqual(r["fee"], 0)
+                self.assertIs(r["is_return"], operation == refund)
+                self.assertNotIn("Личный комментарий", str(r))
+                self.assertNotIn("return_of", r)
+        self.assertEqual(guest.get(path + tx).json()["remaining"], 3875)
+        self.assertEqual(self.b.get(path + refund).status_code, 404)
+        guest.cookies.clear()
+        self.assertEqual(guest.get(path + tx).status_code, 401)
 
     def test_consent_and_conflict_of_interest(self):
         self.post(self.a, "guardian", helper="client")
@@ -127,7 +181,7 @@ class TransferGuard(Lab):
             )
         self.assertEqual(
             helper.post(
-                "/api/guardian/" + ids[1], json=dict(decision="allow")
+                "/api/guardian/" + ids[1], json={"decision": "allow"}
             ).status_code,
             428,
         )
@@ -177,7 +231,7 @@ class TransferGuard(Lab):
         with patch.object(s, "now", return_value=start + 61):
             self.assertEqual(
                 self.a.post(
-                    "/api/holds/" + pid, json=dict(action="confirm")
+                    "/api/holds/" + pid, json={"action": "confirm"}
                 ).status_code,
                 409,
             )
@@ -194,9 +248,7 @@ class TransferGuard(Lab):
         self.post(helper, "guardian/" + pid, decision="review", reason="amount")
         self.assertEqual(self.a.post("/api/transfer", json=order).status_code, 409)
         self.assertEqual(
-            helper.post(
-                "/api/guardian/" + pid, json=dict(decision="allow")
-            ).status_code,
+            helper.post("/api/guardian/" + pid, json={"decision": "allow"}).status_code,
             404,
         )
         changed = self.post(self.a, "transfer", **self.draft(50000))["pending"]
@@ -293,7 +345,7 @@ class TransferGuard(Lab):
         self.pref(daily=30000, only=True, allowed=["client"])
         self.assertEqual(
             self.a.post(
-                "/api/transfer-controls", json=dict(version=version, minute=70000)
+                "/api/transfer-controls", json={"version": version, "minute": 70000}
             ).status_code,
             409,
         )

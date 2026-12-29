@@ -1,17 +1,18 @@
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import os
 import sys
-import uuid
-import unittest
 import tempfile
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import main  # noqa: E402
-import store as db  # noqa: E402
-import payments  # noqa: E402
+import main
+import payments
+import store as db
 
 
 def uid():
@@ -47,11 +48,17 @@ class Bank(unittest.TestCase):
         for user, c in zip(["alice", "bob"], self.clients):
             pwd = uid()
             db.account(user, pwd, merchant=user == "alice")
-            c.post("/api/login", json=dict(name=user, password=pwd)).raise_for_status()
-        self.tx = dict(amount=7600000, key=uid(), recipient="bob")
-        self.charge = dict(
-            amount=1057, key=uid(), title="Заказ", mode="test", gateway="yookassa"
-        )
+            c.post(
+                "/api/login", json={"name": user, "password": pwd}
+            ).raise_for_status()
+        self.tx = {"amount": 7600000, "key": uid(), "recipient": "bob"}
+        self.charge = {
+            "amount": 1057,
+            "key": uid(),
+            "title": "Заказ",
+            "mode": "test",
+            "gateway": "yookassa",
+        }
 
     def state(self, c=None):
         return (c or self.a).get("/api/state").raise_for_status().json()
@@ -125,9 +132,14 @@ class Bank(unittest.TestCase):
             self.a.post("/api/card/design", json={"design": style}).raise_for_status()
             self.assertEqual(self.state()["card_design"], style)
         for payload in [{"design": "invalid"}, {"design": "ocean", "name": "bob"}]:
-            self.assertEqual(self.a.post("/api/card/design", json=payload).status_code, 422)
-        stale = self.a.post("/api/card/design", json={"design": "ocean"},
-                            headers={"X-Mango-User": "bob"})
+            self.assertEqual(
+                self.a.post("/api/card/design", json=payload).status_code, 422
+            )
+        stale = self.a.post(
+            "/api/card/design",
+            json={"design": "ocean"},
+            headers={"X-Mango-User": "bob"},
+        )
         self.assertEqual(stale.status_code, 409)
         db.setup()
         after = self.state()
@@ -147,15 +159,20 @@ class Bank(unittest.TestCase):
                 self.a.post("/api/transfer", json=d).status_code, 400
             )
         self.a.post("/api/transfer/preview", json=self.tx).raise_for_status()
-        self.a.post("/api/card", json=dict(frozen=True)).raise_for_status()
+        self.a.post("/api/card", json={"frozen": True}).raise_for_status()
         self.assertEqual(self.a.post("/api/transfer", json=self.tx).status_code, 409)
 
     def test_finance(self):
-        args = dict(day=main.today(), title="=SUM(A1)", amount=-321, category="Еда")
+        args = {
+            "day": main.today(),
+            "title": "=SUM(A1)",
+            "amount": -321,
+            "category": "Еда",
+        }
         self.a.post("/api/entries", json=args).raise_for_status()
         m = main.today()[:7]
         self.a.post(
-            "/api/budgets", json=dict(month=m, amount=500, category="Еда")
+            "/api/budgets", json={"month": m, "amount": 500, "category": "Еда"}
         ).raise_for_status()
         state = self.state()
         self.assertEqual(
@@ -238,16 +255,16 @@ class Bank(unittest.TestCase):
         self.assertEqual(self.state()["bills"][0]["status"], "pending")
         prefix = f"/api/bills/{r['id']}"
         self.assertEqual(
-            self.a.post(prefix + "/simulate", json=dict(result="paid")).status_code, 409
+            self.a.post(prefix + "/simulate", json={"result": "paid"}).status_code, 409
         )
         self.assertEqual(self.b.post(prefix + "/check", json={}).status_code, 403)
         reply = dict(replies[0], status="succeeded", paid=True)
         for patch_data in [
-            dict(id="other"),
-            dict(amount={"value": "0.10", "currency": "RUB"}),
-            dict(test=False),
-            dict(metadata={"order_id": "other"}),
-            dict(recipient={"account_id": "9999"}),
+            {"id": "other"},
+            {"amount": {"value": "0.10", "currency": "RUB"}},
+            {"test": False},
+            {"metadata": {"order_id": "other"}},
+            {"recipient": {"account_id": "9999"}},
         ]:
             with patch.object(payments, "call", return_value=dict(reply, **patch_data)):
                 self.assertEqual(
@@ -271,16 +288,16 @@ class Bank(unittest.TestCase):
                 seen.update(body)
             else:
                 self.assertEqual(body["PaymentId"], "42")
-            return dict(
-                Success=True,
-                ErrorCode="0",
-                OrderId=seen["OrderId"],
-                TerminalKey="FakeDEMO",
-                Amount=1057,
-                Status="CONFIRMED",
-                PaymentId="42",
-                PaymentURL="https://securepay.tbank.ru/mock",
-            )
+            return {
+                "Success": True,
+                "ErrorCode": "0",
+                "OrderId": seen["OrderId"],
+                "TerminalKey": "FakeDEMO",
+                "Amount": 1057,
+                "Status": "CONFIRMED",
+                "PaymentId": "42",
+                "PaymentURL": "https://securepay.tbank.ru/mock",
+            }
 
         with patch.object(payments, "call", side_effect=send):
             r = self.bill(dict(self.charge, gateway="tbank")).raise_for_status().json()
@@ -310,13 +327,16 @@ class Bank(unittest.TestCase):
         self.assertIsNone(self.state()["bills"][0]["url"])
 
     def test_identity(self):
-        import jwt
         import json
+
+        import jwt
+
         import identity
 
         s = db
+        from urllib.parse import parse_qs, urlsplit
+
         from cryptography.hazmat.primitives.asymmetric import rsa
-        from urllib.parse import urlsplit, parse_qs
 
         private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         public = dict(
@@ -342,14 +362,14 @@ class Bank(unittest.TestCase):
                 loc = web.get("/auth/start").headers["location"]
                 query = parse_qs(urlsplit(loc).query)
                 self.assertEqual(query["code_challenge_method"], ["S256"])
-                claims = dict(
-                    sub="sub-123",
-                    iss=issuer,
-                    aud=client,
-                    nonce=query["nonce"][0],
-                    iat=s.now(),
-                    exp=s.now() + 60,
-                )
+                claims = {
+                    "sub": "sub-123",
+                    "iss": issuer,
+                    "aud": client,
+                    "nonce": query["nonce"][0],
+                    "iat": s.now(),
+                    "exp": s.now() + 60,
+                }
                 if bad:
                     claims[bad] = "wrong"
                 token = jwt.encode(

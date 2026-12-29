@@ -64,12 +64,12 @@ try:
     )
     call(
         "/api/entries",
-        dict(
-            day=call("/api/state")["today"],
-            title="Обед",
-            category="Кафе",
-            amount=-15450,
-        ),
+        {
+            "day": call("/api/state")["today"],
+            "title": "Обед",
+            "category": "Кафе",
+            "amount": -15450,
+        },
     )
     assert (
         call("/api/assistant", {"q": "Сколько я потратил на кафе?"})["spent"] == 15450
@@ -78,9 +78,13 @@ try:
     assert call("/api/assistant", {"mode": "review"})["count"] == 0
     bid = call(
         "/api/bills",
-        dict(
-            key=str(uuid.uuid4()), title="Test", amount=125, gateway="demo", mode="demo"
-        ),
+        {
+            "key": str(uuid.uuid4()),
+            "title": "Test",
+            "amount": 125,
+            "gateway": "demo",
+            "mode": "demo",
+        },
     )["id"]
     call("/api/bills/" + bid + "/simulate", {"result": "paid"})
     assert call("/health/worker")["status"] == "ok"
@@ -90,14 +94,14 @@ try:
         == 0
     )
     assert call("/api/desk")["shop"]["summary"][0]["total"] == 125
-    assert call("/api/find", dict(source="bills", q="Test"))["items"][0]["ref"] == bid
-    call("/api/reserve", dict(rate=10))
+    assert call("/api/find", {"source": "bills", "q": "Test"})["items"][0]["ref"] == bid
+    call("/api/reserve", {"rate": 10})
     assert call("/api/business")["income"][0]["reserve"] == 13
     goal = call(
         "/api/goals",
-        dict(title="Test", deadline=call("/api/state")["today"], target=500),
+        {"title": "Test", "deadline": call("/api/state")["today"], "target": 500},
     )["id"]
-    call("/api/goals/move", dict(origin=0, dest=goal, amount=150))
+    call("/api/goals/move", {"origin": 0, "dest": goal, "amount": 150})
     assert call("/api/plans")["goals"][0]["monthly"] == 350
     fid = call("/api/families", {"title": "Лето"})["id"]
     call("/api/families/" + fid + "/invite", {"login": "anna"})

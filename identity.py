@@ -72,18 +72,18 @@ def start(request: Request):
         issuer
         + "/protocol/openid-connect/auth?"
         + urlencode(
-            dict(
-                client_id=client,
-                redirect_uri=redirect,
-                response_type="code",
-                scope="openid",
-                prompt="login",
-                max_age=0,
-                state=state,
-                nonce=nonce,
-                code_challenge=challenge,
-                code_challenge_method="S256",
-            )
+            {
+                "client_id": client,
+                "redirect_uri": redirect,
+                "response_type": "code",
+                "scope": "openid",
+                "prompt": "login",
+                "max_age": 0,
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }
         )
     )
     r = RedirectResponse(url, 303)
@@ -110,14 +110,14 @@ def verify(cfg, flow, code):
     url = issuer + "/protocol/openid-connect/"
     token = fetch(
         url + "token",
-        dict(
-            grant_type="authorization_code",
-            code=code,
-            client_id=client,
-            client_secret=secret,
-            redirect_uri=redirect,
-            code_verifier=flow["verifier"],
-        ),
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": client,
+            "client_secret": secret,
+            "redirect_uri": redirect,
+            "code_verifier": flow["verifier"],
+        },
     )["id_token"]
     kid = jwt.get_unverified_header(token)["kid"]
     keys = jwt.PyJWKSet.from_dict(fetch(url + "certs"))

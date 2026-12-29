@@ -34,17 +34,21 @@ class Pilot(Lab):
         self.assertEqual(
             staff.post(
                 "/api/bills",
-                json=dict(
-                    key=uid(), amount=12, mode="demo", gateway="demo", title="Test"
-                ),
+                json={
+                    "key": uid(),
+                    "amount": 12,
+                    "mode": "demo",
+                    "gateway": "demo",
+                    "title": "Test",
+                },
             ).status_code,
             403,
         )
-        link = dict(
-            url="/api/find",
-            json={"source": "bills", "download": True},
-            headers={"X-Mango-Shop": "owner"},
-        )
+        link = {
+            "url": "/api/find",
+            "json": {"source": "bills", "download": True},
+            "headers": {"X-Mango-Shop": "owner"},
+        }
         self.assertIn(bid, staff.post(**link).text)
         self.post(staff, "select", owner="second")
         self.assertEqual(staff.get("/api/business").status_code, 409)
@@ -77,12 +81,12 @@ class Pilot(Lab):
                 main.insert(
                     c,
                     "owner",
-                    dict(
-                        day="2026-01-14",
-                        title="=ТЕСТ" + str(i),
-                        amount=-1123,
-                        category="Кафе",
-                    ),
+                    {
+                        "day": "2026-01-14",
+                        "title": "=ТЕСТ" + str(i),
+                        "amount": -1123,
+                        "category": "Кафе",
+                    },
                 )
         self.assertTrue(self.post(self.a, "find", q="тест", page=1)["more"])
         self.assertEqual(len(self.post(self.a, "find", q="11,23", page=2)["items"]), 5)
@@ -90,7 +94,7 @@ class Pilot(Lab):
             self.post(self.a, "find", q="тест", end="2026-01-13")["items"], []
         )
         csv = self.a.post(
-            "/api/find", json=dict(q="тест", download=True, source="entries")
+            "/api/find", json={"q": "тест", "download": True, "source": "entries"}
         ).text
         self.assertEqual(csv.count("'=ТЕСТ"), 105)
         self.assertEqual(self.post(self.b, "find", q="тест")["items"], [])
@@ -114,7 +118,7 @@ class Pilot(Lab):
             sum(i["remaining"] for i in self.get(self.a, "files")["imports"]), 1
         )
         self.assertEqual(
-            self.a.post("/api/import", json=dict(text=text)).status_code, 409
+            self.a.post("/api/import", json={"text": text}).status_code, 409
         )
         self.assertFalse(self.get(self.b, "files")["imports"])
 
@@ -131,7 +135,7 @@ class Pilot(Lab):
         self.post(self.a, "goals/move", origin=first, dest=second, amount=100)
         self.assertEqual(
             self.a.post(
-                "/api/goals/move", json=dict(origin=first, dest=other, amount=200)
+                "/api/goals/move", json={"origin": first, "dest": other, "amount": 200}
             ).status_code,
             409,
         )
@@ -192,9 +196,11 @@ class Pilot(Lab):
             self.assertEqual(self.desk(self.b)["meetings"][0]["slot"], slot + 1800)
             with s.db() as c:
                 for table in ("meetings", "meeting_preferences", "notices"):
-                    self.assertIsNone(c.execute(
-                        f"SELECT 1 FROM {table} WHERE owner='owner'"
-                    ).fetchone())
+                    self.assertIsNone(
+                        c.execute(
+                            f"SELECT 1 FROM {table} WHERE owner='owner'"
+                        ).fetchone()
+                    )
 
     def test_legacy_meeting_notices_removed_without_touching_other_kinds(self):
         slot = str(s.now() - 7200)
@@ -220,7 +226,7 @@ class Pilot(Lab):
         self.assertFalse(self.desk(manager)["consultation"])
         self.post(self.a, "schedule", at=0)
         self.assertEqual(
-            self.a.post("/api/meeting/channel", json=dict(channel="chat")).status_code,
+            self.a.post("/api/meeting/channel", json={"channel": "chat"}).status_code,
             409,
         )
 
@@ -229,7 +235,12 @@ class Pilot(Lab):
         self.post(self.b, "helper/owner", action="accept")
         if not hasattr(self, "recipient"):
             self.recipient = self.add("recipient")
-        args = dict(key=uid(), recipient="recipient", amount=500, note="private")
+        args = {
+            "key": uid(),
+            "recipient": "recipient",
+            "amount": 500,
+            "note": "private",
+        }
         pid = self.post(self.a, "transfer", **args)["pending"]
         self.assertEqual(self.post(self.a, "transfer", **args)["pending"], pid)
         return args, pid
@@ -241,15 +252,13 @@ class Pilot(Lab):
             {"id", "owner", "recipient", "amount", "expires"},
         )
         self.assertEqual(
-            self.a.post(
-                "/api/guardian/" + pid, json=dict(decision="allow")
-            ).status_code,
+            self.a.post("/api/guardian/" + pid, json={"decision": "allow"}).status_code,
             404,
         )
 
         def allow(a):
             return a.post(
-                "/api/guardian/" + pid, json=dict(decision="allow")
+                "/api/guardian/" + pid, json={"decision": "allow"}
             ).status_code
 
         with ThreadPoolExecutor(2) as pool:
@@ -269,9 +278,7 @@ class Pilot(Lab):
         other = self.session("owner")
         self.post(self.a, "card", frozen=True)
         self.assertEqual(
-            self.b.post(
-                "/api/guardian/" + pid, json=dict(decision="allow")
-            ).status_code,
+            self.b.post("/api/guardian/" + pid, json={"decision": "allow"}).status_code,
             409,
         )
         self.post(self.a, "security/panic")
@@ -305,13 +312,13 @@ class Pilot(Lab):
             self.assertEqual(
                 self.a.post(
                     "/api/expenses",
-                    json=dict(
-                        key=uid(),
-                        day="2026-03-18",
-                        amount=300,
-                        title="Повтор",
-                        original=eid,
-                    ),
+                    json={
+                        "key": uid(),
+                        "day": "2026-03-18",
+                        "amount": 300,
+                        "title": "Повтор",
+                        "original": eid,
+                    },
                 ).status_code,
                 409,
             )
@@ -322,7 +329,7 @@ class Pilot(Lab):
 
     def test_payroll_and_reviews(self):
         user = self.add("officer", False, "read/owner", "payroll/owner")
-        args = dict(text="code;kopecks\nTEST-001;200", expected=200)
+        args = {"text": "code;kopecks\nTEST-001;200", "expected": 200}
         self.assertTrue(self.post(user, "payroll", **args)["ok"])
         self.assertEqual(self.b.post("/api/payroll", json=args).status_code, 403)
         result = self.post(
@@ -364,7 +371,7 @@ class Pilot(Lab):
         tokens = ["t" * 40, "b" * 40]
         os.environ["BANK_PARTNERS_JSON"] = json.dumps(
             [
-                dict(token=token, owner="owner", partner=name)
+                {"token": token, "owner": "owner", "partner": name}
                 for name, token in zip(["travel", "bot"], tokens)
             ]
         )
@@ -373,7 +380,7 @@ class Pilot(Lab):
             return {"Authorization": "Bearer " + tokens[i]}
 
         path = "/api/partner/orders"
-        args = dict(external="A-55", amount=123, title="Заказ")
+        args = {"external": "A-55", "amount": 123, "title": "Заказ"}
 
         def send(i):
             return (
@@ -424,7 +431,7 @@ class Pilot(Lab):
             self.assertIsNone(user.get(path).json()["url"])
             self.assertEqual(user.post(path + "/open", json={}).status_code, 404)
             self.assertEqual(
-                user.post("/api/receipt", json=dict(token=token)).status_code, 404
+                user.post("/api/receipt", json={"token": token}).status_code, 404
             )
             self.assertEqual(user.get(path).json()["status"], "pending")
 
@@ -436,27 +443,29 @@ class Pilot(Lab):
             remote = c.execute(
                 "SELECT remote FROM bills WHERE id=?", (bid,)
             ).fetchone()[0]
-        reply = dict(
-            id=remote,
-            amount=dict(currency="RUB", value="41.00"),
-            test=True,
-            metadata=dict(order_id=bid),
-            recipient=dict(account_id="501"),
-            status="succeeded",
-            paid=True,
-        )
+        reply = {
+            "id": remote,
+            "amount": {"currency": "RUB", "value": "41.00"},
+            "test": True,
+            "metadata": {"order_id": bid},
+            "recipient": {"account_id": "501"},
+            "status": "succeeded",
+            "paid": True,
+        }
 
         def notify(data, key=secret):
             return self.a.post(
                 "/hooks/yookassa/" + key,
-                json=dict(
-                    type="notification", event="payment." + data["status"], object=data
-                ),
+                json={
+                    "type": "notification",
+                    "event": "payment." + data["status"],
+                    "object": data,
+                },
                 headers={"X-Mango": ""},
             )
 
         self.assertEqual(notify(reply, "bad").status_code, 404)
-        notify(dict(reply, amount=dict(currency="RUB", value="9.00")))
+        notify(dict(reply, amount={"currency": "RUB", "value": "9.00"}))
         with s.db() as c:
             self.assertFalse(c.execute("SELECT * FROM inbox").fetchall())
         notify(reply).raise_for_status()
@@ -481,25 +490,33 @@ class Pilot(Lab):
         secret = "r" * 40
         os.environ["BANK_YOOKASSA_HOOK"] = secret
         with patch.object(payments, "checkout", side_effect=TimeoutError()) as send:
-            args = dict(
-                key=uid(), amount=200, mode="test", gateway="yookassa", title="Lost"
-            )
+            args = {
+                "key": uid(),
+                "amount": 200,
+                "mode": "test",
+                "gateway": "yookassa",
+                "title": "Lost",
+            }
             self.assertEqual(self.a.post("/api/bills", json=args).status_code, 502)
             b = self.post(self.a, "bills", **args)
             self.assertEqual(b["status"], "unknown")
             self.assertEqual(send.call_count, 1)
-        answer = dict(
-            id="payment-1",
-            amount=dict(value="2.00", currency="RUB"),
-            recipient=dict(account_id="501"),
-            test=True,
-            metadata=dict(order_id=b["id"]),
-            status="succeeded",
-            paid=True,
-        )
+        answer = {
+            "id": "payment-1",
+            "amount": {"value": "2.00", "currency": "RUB"},
+            "recipient": {"account_id": "501"},
+            "test": True,
+            "metadata": {"order_id": b["id"]},
+            "status": "succeeded",
+            "paid": True,
+        }
         self.a.post(
             "/hooks/yookassa/" + secret,
-            json=dict(type="notification", event="payment.succeeded", object=answer),
+            json={
+                "type": "notification",
+                "event": "payment.succeeded",
+                "object": answer,
+            },
         ).raise_for_status()
         with (
             patch.object(s, "now", return_value=b["created"] + 61),
@@ -508,15 +525,19 @@ class Pilot(Lab):
             settlement.tick()
             self.assertEqual(call.call_args.args[0], payments.YK + "/payment-1")
         self.assertEqual(self.get(self.a, "bills/" + b["id"])["status"], "paid")
-        refund = dict(
-            status="succeeded",
-            id="refund-1",
-            payment_id=answer["id"],
-            amount=answer["amount"],
-        )
+        refund = {
+            "status": "succeeded",
+            "id": "refund-1",
+            "payment_id": answer["id"],
+            "amount": answer["amount"],
+        }
         self.a.post(
             "/hooks/yookassa/" + secret,
-            json=dict(type="notification", event="refund.succeeded", object=refund),
+            json={
+                "type": "notification",
+                "event": "refund.succeeded",
+                "object": refund,
+            },
         ).raise_for_status()
         with patch.object(payments, "call", side_effect=TimeoutError()):
             settlement.tick()

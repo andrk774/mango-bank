@@ -145,6 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert preview.value.headers.get("x-mango-user") == "alex"
                 page.wait_for_selector("dialog:has-text('Анна')")
                 submit()
+                page.click("dialog .transfer-done [data-act=home]")
                 done()
                 page.wait_for_selector(".entry:has-text('@anna')")
                 page.click('nav [data-act="budget"]')

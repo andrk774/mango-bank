@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from test_release import Lab, uid
+
 import store as s
 
 
@@ -19,7 +20,7 @@ class TransferRiskEdges(Lab):
         )
 
     def order(self, amount=45_000, peer="client"):
-        return dict(key=uid(), recipient=peer, amount=amount, note="Тест")
+        return {"key": uid(), "recipient": peer, "amount": amount, "note": "Тест"}
 
     def helper(self):
         helper = self.add("third")

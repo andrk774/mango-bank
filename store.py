@@ -83,6 +83,17 @@ def setup():
         c.execute("PRAGMA journal_mode=WAL")
 
 
+def profile(c, name):
+    return c.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
+
+
+def clean(label, size=80):
+    text = label.strip()
+    if not text or len(text) > size or any(ord(ch) < 32 for ch in text):
+        error("Проверьте текст и длину поля")
+    return text
+
+
 def password(raw, salt):
     return hashlib.scrypt(raw.encode(), salt=salt.encode(), n=2**14, r=8, p=1).hex()
 
@@ -105,11 +116,14 @@ def account(
     secret = password(raw, salt) if raw else None
     with db(True) as c:
         if reset:
+            from transfer_schedules import revoke
+
             if not c.execute(
                 "UPDATE users SET salt=?,secret=? WHERE name=?", (salt, secret, name)
             ).rowcount:
                 raise ValueError("Нет пользователя")
             c.execute("DELETE FROM sessions WHERE name=?", (name,))
+            revoke(c, name)
         else:
             c.execute("INSERT INTO users VALUES(?,?,?)", (name, salt, secret))
             c.execute(

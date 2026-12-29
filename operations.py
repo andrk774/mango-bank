@@ -27,7 +27,7 @@ def health_worker(response: Response):
         ok = age is not None and 0 <= age <= 180
         if not ok:
             response.status_code = 503
-        return dict(status="ok" if ok else "stale", age_seconds=age)
+        return {"status": "ok" if ok else "stale", "age_seconds": age}
 
 
 class Line(Input):
@@ -192,12 +192,12 @@ def ready(req: Request, bid: str, d: Pack):
             s.error("Сверьте количество позиций")
         missing = [line["quantity"] - q for line, q in zip(lines, d.quantities)]
         if any(missing):
-            return dict(ready=False, missing=missing)
+            return {"ready": False, "missing": missing}
         if c.execute(
             "INSERT OR IGNORE INTO packing VALUES(?,?,?)", (bid, actor, s.now())
         ).rowcount:
             event(c, actor, "order.ready", bid, b["mode"])
-        return dict(ready=True)
+        return {"ready": True}
 
 
 class Handover(Input):
@@ -218,14 +218,14 @@ def fulfill(req: Request, bid: str, d: Handover):
             "SELECT number FROM fulfillment WHERE bill=?", (bid,)
         ).fetchone()
         if prior:
-            return dict(number=prior[0])
+            return {"number": prior[0]}
         if held(c, p, b):
             s.error("Выдача приостановлена. Обратитесь к проверяющему магазина.", 409)
         number = c.execute(
             "INSERT INTO fulfillment(bill,actor,at) VALUES(?,?,?)", (bid, n, s.now())
         ).lastrowid
         event(c, n, "order.fulfilled", bid, b["mode"])
-        return dict(number=number)
+        return {"number": number}
 
 
 @router.post("/api/bills/{bid}/payout")
@@ -293,7 +293,7 @@ def attention(req: Request):
              FROM sales s JOIN payout_state p ON p.bill=s.id WHERE s.name=? AND s.net!=p.fee+p.amount+p.held""",
                 p["name"],
             )
-        return dict(tickets=tickets, issues=issues)
+        return {"tickets": tickets, "issues": issues}
 
 
 @router.post("/api/partner/events/claim")

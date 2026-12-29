@@ -58,7 +58,7 @@ def version():
 
 
 def matrix(pairs):
-    counts = dict(tp=0, fp=0, fn=0, tn=0)
+    counts = {"tp": 0, "fp": 0, "fn": 0, "tn": 0}
     for predicted, truth in pairs:
         counts[("t" if predicted == truth else "f") + ("p" if predicted else "n")] += 1
     return counts
@@ -76,30 +76,30 @@ def evaluate(c, n):
     for index, (label, amount, previous, first, delay, pressure, risk) in enumerate(
         SAMPLES, 1
     ):
-        facts = dict(
-            delay_active=delay,
-            first_large=first,
-            previous=previous,
-            threshold=THRESHOLD,
-        )
+        facts = {
+            "delay_active": delay,
+            "first_large": first,
+            "previous": previous,
+            "threshold": THRESHOLD,
+        }
         findings = tg.assess(amount, **facts, pressure=pressure)
         automatic = tg.assess(amount, **facts, pressure=False)
         examples.append(
-            dict(
-                id=index,
-                label=label,
-                amount=amount,
-                previous=previous,
-                first=first,
-                delay=delay,
-                pressure=pressure,
-                risk=risk,
-                hits=findings.mandatory,
-                alerts=findings.alerts,
-                decision=done.get(index),
-                stopped=findings.stop,
-                unreported=automatic.stop,
-            )
+            {
+                "id": index,
+                "label": label,
+                "amount": amount,
+                "previous": previous,
+                "first": first,
+                "delay": delay,
+                "pressure": pressure,
+                "risk": risk,
+                "hits": findings.mandatory,
+                "alerts": findings.alerts,
+                "decision": done.get(index),
+                "stopped": findings.stop,
+                "unreported": automatic.stop,
+            }
         )
 
     def scores(field):
@@ -107,37 +107,37 @@ def evaluate(c, n):
 
     def breakdown(field, reasons):
         return [
-            dict(
-                id=key,
-                label=text,
-                score=matrix((key in x[field], x["risk"]) for x in examples),
-            )
+            {
+                "id": key,
+                "label": text,
+                "score": matrix((key in x[field], x["risk"]) for x in examples),
+            }
             for key, text in reasons.items()
         ]
 
     # Keep the original stop-vs-label metric comparable, and do not expose
     # the answer or rule matches for unanswered cases.
-    return dict(
-        version=stamp,
-        policy=tg.RULE_VERSION,
-        minute=THRESHOLD,
-        large=tg.LARGE,
-        early_percent=tg.EARLY_PERCENT,
-        examples=[
+    return {
+        "version": stamp,
+        "policy": tg.RULE_VERSION,
+        "minute": THRESHOLD,
+        "large": tg.LARGE,
+        "early_percent": tg.EARLY_PERCENT,
+        "examples": [
             {k: v for k, v in x.items() if k not in {"stopped", "unreported"}}
-            | ({} if x["decision"] else dict(risk=None, hits=[], alerts=[]))
+            | ({} if x["decision"] else {"risk": None, "hits": [], "alerts": []})
             for x in examples
         ],
-        rules=breakdown("hits", tg.PAUSE_REASONS),
-        risk_rules=breakdown("alerts", tg.RISK_REASONS),
-        baseline=scores("hits"),
-        score=scores("stopped"),
-        risk_score=scores("alerts"),
-        unreported_score=scores("unreported"),
-        reviewer=matrix(
+        "rules": breakdown("hits", tg.PAUSE_REASONS),
+        "risk_rules": breakdown("alerts", tg.RISK_REASONS),
+        "baseline": scores("hits"),
+        "score": scores("stopped"),
+        "risk_score": scores("alerts"),
+        "unreported_score": scores("unreported"),
+        "reviewer": matrix(
             (x["decision"] == "pause", x["risk"]) for x in examples if x["decision"]
         ),
-    )
+    }
 
 
 @router.get("")
@@ -254,13 +254,13 @@ def ai_check():
             else:
                 passed = passed and not items
             checks.append(
-                dict(
-                    question=q,
-                    user=user,
-                    expected=expected,
-                    actual=actual,
-                    passed=passed,
-                )
+                {
+                    "question": q,
+                    "user": user,
+                    "expected": expected,
+                    "actual": actual,
+                    "passed": passed,
+                }
             )
     return {"checks": checks, "day": today.isoformat()}
 

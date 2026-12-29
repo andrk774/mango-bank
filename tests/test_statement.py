@@ -25,7 +25,7 @@ class Statement(Lab):
             cap["spent"] + sum(e["amount"] for e in cap["entries"]), cap["limit"]
         )
         self.assertLess(cap["spent"] + cap["entries"][1]["amount"], cap["limit"])
-        req = dict(text=text, confirm=preview["fingerprint"], overlap="keep")
+        req = {"text": text, "confirm": preview["fingerprint"], "overlap": "keep"}
         self.assertEqual(
             self.a.post("/api/import", json=dict(**req, exclude=[5])).status_code, 409
         )
@@ -96,5 +96,5 @@ class Statement(Lab):
         )
         self.assertEqual(
             out["statement"],
-            dict(opening=70000, credit=20000, debit=15000, closing=75000),
+            {"opening": 70000, "credit": 20000, "debit": 15000, "closing": 75000},
         )

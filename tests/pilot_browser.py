@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+
 from playwright.sync_api import expect
 
 
@@ -419,7 +420,12 @@ def preview041(page, base, users, act, fill, submit, resize, shot):
     def entry(day, category, title, amount):
         page.evaluate(
             "async d=>api('entries',d)",
-            dict(day=day.isoformat(), category=category, title=title, amount=amount),
+            {
+                "day": day.isoformat(),
+                "category": category,
+                "title": title,
+                "amount": amount,
+            },
         )
 
     entry(monday, "Кафе", "Кофе с собой", -26500)
@@ -489,7 +495,7 @@ def preview05(page, act, fill, submit, resize, shot):
     def entry(day, price, title, category):
         page.evaluate(
             "async d=>api('entries',d)",
-            dict(day=str(day), amount=price, title=title, category=category),
+            {"day": str(day), "amount": price, "title": title, "category": category},
         )
 
     first = today.replace(day=1)

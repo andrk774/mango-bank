@@ -1,9 +1,9 @@
 """Local reverse proxy for search and CSV. Access logs include the complete request line."""
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
-from threading import Thread
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 
 def verify(web, url):
@@ -35,7 +35,7 @@ def verify(web, url):
         try:
             for term in ("Куропаткин", "TR-8671328"):
                 for download in (True, False):
-                    payload = json.dumps(dict(q=term, download=download)).encode()
+                    payload = json.dumps({"q": term, "download": download}).encode()
                     with local.open(
                         "http://127.0.0.1:" + str(proxy.server_port) + "/api/find",
                         payload,

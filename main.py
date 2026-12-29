@@ -31,13 +31,16 @@ import payments
 import personal
 import planning
 import planning_lab
-import shiftbook
-import validation_lab
-import workcases
 import services
 import settlement
+import shiftbook
 import store as s
 import transfer_guard as tg
+import transfer_schedules
+import validation_lab
+import workcases
+from store import clean, profile
+from transfers import Transfer, execute_transfer, party
 
 BASE = Path(__file__).parent
 
@@ -69,6 +72,7 @@ for routes in (
     operations.router,
     planning.router,
     tg.router,
+    transfer_schedules.router,
     family.router,
     insights.router,
     assistant.router,
@@ -135,7 +139,7 @@ def index():
 def health():
     with s.db() as c:
         c.execute("SELECT 1 FROM profiles LIMIT 1")
-    return dict(status="ok", version=handbook.VERSION)
+    return {"status": "ok", "version": handbook.VERSION}
 
 
 class Input(BaseModel):
@@ -170,11 +174,7 @@ def rows(c, sql, *args):
 
 
 def today():
-    return dt.datetime.now(dt.timezone.utc).date().isoformat()
-
-
-def profile(c, name):
-    return c.execute("SELECT * FROM profiles WHERE name=?", (name,)).fetchone()
+    return dt.datetime.now(dt.UTC).date().isoformat()
 
 
 def merchant(c, req, cap="read"):
@@ -196,13 +196,6 @@ def period(raw):
     if dt.date.fromisoformat(raw + "-01").isoformat()[:7] != raw:
         s.error("Проверьте месяц")
     return raw
-
-
-def clean(label, size=80):
-    text = label.strip()
-    if not text or len(text) > size or any(ord(ch) < 32 for ch in text):
-        s.error("Проверьте текст и длину поля")
-    return text
 
 
 def public_bill(b):
@@ -252,12 +245,12 @@ def state(req: Request, month: str = ""):
             owner=owner["name"] if owner else None,
             **personal.summary(c, n),
             shops=[
-                dict(
-                    name=k,
-                    label=x["label"],
-                    rights=sorted(r),
-                    modes=sorted(set(v[0] for v in payments.enabled(c, x).values())),
-                )
+                {
+                    "name": k,
+                    "label": x["label"],
+                    "rights": sorted(r),
+                    "modes": sorted({v[0] for v in payments.enabled(c, x).values()}),
+                }
                 for k, (x, r) in ctl.shops(c, n).items()
             ],
             rights=sorted(caps),
@@ -351,39 +344,12 @@ def freeze(req: Request, d: Card):
     return {"ok": True}
 
 
-class Transfer(Input):
-    # A reported request cannot be submitted or saved. Keep historical fingerprints stable.
-    pressure: bool = Field(default=False, strict=True, exclude=True)
-    expected: str | None = Field(default=None, exclude=True, max_length=64)
-    return_of: str = Field(default="", pattern="^([0-9a-f]{32})?$")
-    key: uuid.UUID
-    recipient: str = Field(pattern="^[a-z][a-z0-9_.-]{1,39}$")
-    amount: int = Field(strict=True, gt=0, le=100000000)
-    note: str = Field(default="", max_length=80)
-
-
-def party(c, who, d, at):
-    target = profile(c, d.recipient)
-    if not target or target["example"] != who["example"]:
-        s.error("Получатель не найден", 404)
-    if target["name"] == who["name"]:
-        s.error("Выберите другого получателя")
-    if who["frozen"]:
-        s.error("Демо-карта заморожена", 409)
-    balance = c.execute(
-        "SELECT sum(amount) FROM ledger WHERE name=?", (who["name"],)
-    ).fetchone()[0]
-    if balance < d.amount:
-        s.error("Недостаточно демо-средств", 409)
-    return target, balance, tg.validate(c, who["name"], d, at)
-
-
 @app.post("/api/transfer/preview")
 def preview(req: Request, d: Transfer):
     with s.db() as c:
         n = s.user(c, req)
         if d.pressure:
-            return dict(blocked=True, warning=tg.STOP_MESSAGE, alerts=["pressure"])
+            return {"blocked": True, "warning": tg.STOP_MESSAGE, "alerts": ["pressure"]}
         at = s.now()
         target, balance, helper = party(c, profile(c, n), d, at)
         return dict(
@@ -494,29 +460,6 @@ def complete_transfer(c, n, d, target, helper, at):
     return execute_transfer(c, n, d, target, at)
 
 
-def execute_transfer(c, n, d, target, at):
-    key = str(d.key)
-    fingerprint = tg.fingerprint(d)
-    who = profile(c, n)
-    tx = uuid.uuid4().hex
-    day = tg.utc_day(at)
-    c.execute(
-        "INSERT INTO transfer_clock VALUES(?,?,?,?,?)",
-        (tx, n, d.recipient, at, d.amount),
-    )
-    c.execute("INSERT INTO sent VALUES(?,?,?,?)", (n, key, fingerprint, tx))
-    for owner, peer, amount in [
-        (n, target, -d.amount),
-        (d.recipient, who, d.amount),
-    ]:
-        title = peer["label"] + (" · " + clean(d.note) if d.note.strip() else "")
-        c.execute(
-            "INSERT INTO ledger(tx,name,counterparty,amount,title,day,category) VALUES(?,?,?,?,?,?,'Переводы')",
-            (tx, owner, peer["name"], amount, title, day),
-        )
-    return {"tx": tx}
-
-
 def guardian(c, n):
     row = c.execute("SELECT helper FROM guardians WHERE owner=?", (n,)).fetchone()
     return row[0] if row else None
@@ -568,16 +511,16 @@ def requests(req: Request):
     with s.db() as c:
         n = s.user(c, req)
         consent = tg.helper_row(c, n)
-        return dict(
-            helper=guardian(c, n),
-            status=consent["status"] if consent else None,
-            roles=rows(
+        return {
+            "helper": guardian(c, n),
+            "status": consent["status"] if consent else None,
+            "roles": rows(
                 c,
                 """SELECT g.owner,a.status FROM guardians g JOIN guard_consent a USING(owner)
                 WHERE g.helper=? AND a.status!='left' ORDER BY g.owner""",
                 n,
             ),
-            history=rows(
+            "history": rows(
                 c,
                 """SELECT p.owner,p.recipient,p.amount,p.state,h.reason,h.decided
                 FROM permissions p JOIN guard_history h ON h.id=p.id JOIN guard_visibility v ON v.id=p.id AND v.owner=p.owner
@@ -588,7 +531,7 @@ def requests(req: Request):
                 n,
                 s.now() - 604800,
             ),
-            incoming=rows(
+            "incoming": rows(
                 c,
                 """SELECT id,owner,recipient,amount,expires FROM permissions
             WHERE helper=? AND state='pending' AND expires>? AND EXISTS (
@@ -598,7 +541,7 @@ def requests(req: Request):
                 n,
                 s.now(),
             ),
-            outgoing=rows(
+            "outgoing": rows(
                 c,
                 """SELECT p.id,helper,recipient,amount,expires,h.reason,(SELECT original FROM transfer_returns t WHERE t.owner=p.owner AND t.k=p.k) return_of,
             CASE WHEN state='pending' AND expires<=? THEN 'expired' ELSE state END state
@@ -610,7 +553,7 @@ def requests(req: Request):
                 s.now(),
                 n,
             ),
-        )
+        }
 
 
 class Approval(Input):
@@ -673,12 +616,12 @@ class Entry(Input):
 def normalize(e):
     if not e.amount:
         s.error("Нужна ненулевая сумма")
-    return dict(
-        day=e.day.isoformat(),
-        title=clean(e.title),
-        category=clean(e.category, 32),
-        amount=e.amount,
-    )
+    return {
+        "day": e.day.isoformat(),
+        "title": clean(e.title),
+        "category": clean(e.category, 32),
+        "amount": e.amount,
+    }
 
 
 def insert(c, n, e, batch=None):
@@ -825,25 +768,25 @@ def upload(req: Request, d: Upload):
                             "SELECT -coalesce(sum(amount),0) FROM entries WHERE name=? AND substr(day,1,7)=? AND category=? AND amount<0",
                             (n, *key),
                         ).fetchone()[0]
-                        limits[key] = dict(
-                            month=key[0],
-                            category=key[1],
-                            limit=r[0],
-                            spent=spent,
-                            entries=[],
-                        )
+                        limits[key] = {
+                            "month": key[0],
+                            "category": key[1],
+                            "limit": r[0],
+                            "spent": spent,
+                            "entries": [],
+                        }
                 if limits[key]:
                     limits[key]["entries"].append(
-                        dict(amount=-e["amount"], line=line_numbers[i])
+                        {"amount": -e["amount"], "line": line_numbers[i]}
                     )
-            return dict(
-                limits=[v for v in limits.values() if v],
-                duplicates=[dict(items[i], line=line_numbers[i]) for i in matches],
-                count=len(items),
-                sample=items[:5],
-                total=sum(e["amount"] for e in items),
-                fingerprint=fingerprint,
-            )
+            return {
+                "limits": [v for v in limits.values() if v],
+                "duplicates": [dict(items[i], line=line_numbers[i]) for i in matches],
+                "count": len(items),
+                "sample": items[:5],
+                "total": sum(e["amount"] for e in items),
+                "fingerprint": fingerprint,
+            }
         if d.confirm != fingerprint:
             s.error("Выписка изменилась", 409)
         if matches and not d.overlap:

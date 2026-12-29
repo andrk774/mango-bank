@@ -315,7 +315,7 @@ async function v4wallets() {
 }
 async function v4holds() {
   const x = await api("holds");
-  return dialog(
+  dialog(
     "Переводы на паузе",
     "<p>Деньги не списаны. Перед повторным подтверждением сверьте получателя и время каждой заявки.</p>" +
       group(x.items, (h) =>
@@ -334,6 +334,10 @@ async function v4holds() {
       ) +
       choose("v4holds", "Обновить"),
   );
+  for (const button of modal.querySelectorAll("[data-act=v4send],[data-act=v4stop]")) {
+    const h = x.items.find(item => item.id === button.dataset.id);
+    if (h) button.transferOrder = {amount: h.amount, recipient: h.recipient, isReturn: h.is_return};
+  }
 }
 async function v4action(a, id, button) {
   switch (a) {
@@ -985,18 +989,8 @@ async function v4action(a, id, button) {
     case "v4holds":
       return v4holds();
     case "v4stop":
-    case "v4send": {
-      const result = await api("holds/" + id, {
-        action: a === "v4stop" ? "cancel" : "confirm",
-      });
-      return changed(
-        result.cancelled
-          ? "Перевод отменён"
-          : result.pending
-            ? "Ждём помощника"
-            : "Демо-перевод выполнен",
-      );
-    }
+    case "v4send":
+      return transferUI.decideHold(button, a === "v4stop");
     case "v4undo": {
       const path = "imports/" + id + "/undo",
         x = await api(path, {});

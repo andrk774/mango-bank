@@ -335,12 +335,9 @@ async function reviewTransfer(form, d) {
     to = await api("transfer/preview", args, data.owner, payTimeout());
     if (args.pressure || to?.blocked) {
       if (form.isConnected && !modal.open)
-        dialog(
-          "Перевод остановлен",
-          "<p>Деньги не списаны. Заявка на перевод не создана.</p>" +
-            '<p class="guard-advice">' + esc(to?.warning || "Остановитесь и проверьте просьбу по другому каналу связи.") + "</p>" +
-            btn("home", "Вернуться на главную", "ShieldCheck", "primary"),
-        );
+        transferUI.show("blocked", {
+          warning: to?.warning || "Остановитесь и проверьте просьбу по другому каналу связи.",
+        });
       return;
     }
     if (
@@ -382,66 +379,8 @@ async function reviewTransfer(form, d) {
       : to.helper
         ? "Запросить подтверждение"
         : "Перевести",
-    () => submitTransfer({ ...args, expected: to.expected }),
+    () => transferUI.submit({ ...args, expected: to.expected }, to.label),
   );
-}
-async function submitTransfer(args) {
-  const form = $("#action");
-  let result;
-  try {
-    result = await api("transfer", args, data.owner, payTimeout());
-  } catch (err) {
-    if (!form.isConnected || !modal.open) return;
-    if (err.status >= 400 && err.status < 500 && err.status !== 408) throw err;
-  }
-  if (!form.isConnected || !modal.open) return;
-  if (result?.hold) return v4holds();
-  if (result?.pending) {
-    view = "home";
-    month = "";
-    return changed("Ждём подтверждения помощника");
-  }
-  if (!/^[0-9a-f]{32}$/.test(result?.tx ?? "")) {
-    dialog(
-      "Статус перевода неизвестен",
-      "<p>Сервер не подтвердил перевод. Перед повтором проверьте историю и ожидающие заявки.</p>" +
-        btn("transferStatus", "Обновить историю", "History", "primary") +
-        btn("v4holds", "Переводы на паузе", "CalendarDays", "secondary") +
-        btn("approvals", "Второе подтверждение", "Users", "secondary"),
-    );
-    return;
-  }
-  // Refresh failure must not turn an already confirmed debit into a retry.
-  close();
-  view = "home";
-  month = "";
-  try {
-    await load();
-  } catch {
-    if (data && !modal.open)
-      dialog(
-        "Демо-перевод выполнен",
-        payCheck() +
-          "<p>Баланс не обновился. Не повторяйте перевод.</p>" +
-          btn(
-            "guardReceipt",
-            "Квитанция",
-            "ReceiptText",
-            "primary",
-            result.tx,
-          ) +
-          btn("home", "Обновить баланс", "RefreshCw", "secondary"),
-      );
-    return;
-  }
-  const hero = $(".hero");
-  if (!hero) return;
-  hero.parentElement.insertAdjacentHTML(
-    "beforebegin",
-    `<div class="transfer-done" role="status">${payCheck()}<b>Демо-перевод выполнен</b>
-      ${btn("guardReceipt", "Квитанция", "ReceiptText", "link", result.tx)}</div>`,
-  );
-  $(".transfer-done").scrollIntoView({ block: "nearest" });
 }
 function sendForm(to = "") {
   return `<div class="grid"><section class="panel">${title("Перевод по логину", btn("payments", "Все платежи", "Wallet", "link"))}<form id="transfer">
@@ -451,7 +390,7 @@ function sendForm(to = "") {
  <span>Меня торопят или я перевожу по просьбе незнакомца<small>Отметьте, чтобы остановить перевод и получить подсказку.</small></span></label>
  <p>Доступно на демо-счёте · ${rub(data.balance)}</p><div role="alert"></div>
  ${data.user.frozen ? btn("card", "Разморозить карту", "Snowflake", "primary") : '<button class="primary">Проверить перевод</button>'}
- ${btn("paySave", "Сохранить шаблон", "Copy", "secondary")}${choose("guardSettings", "Антифрод и лимиты")}</form></section>
+ ${btn("paySave", "Сохранить шаблон", "Copy", "secondary")}${choose("guardSettings", "Антифрод и лимиты")}${choose("trList", "Автопереводы")}</form></section>
  <div class="stack"><section class="panel">${title("Получатели")}${contacts()}</section><section class="panel">${title("Переводы за месяц")}${transactions(data.history.filter((e) => e.category === "Переводы").slice(0, 6))}</section></div></div>`;
 }
 function budgets() {
@@ -525,9 +464,9 @@ function render(to = "") {
   if (view === "payments") setupPayments();
   if (view === "desk" && deskTab === "workplace") openWork(workSection, to);
 }
-async function load(to = "", keepDraft = false) {
+async function load(to = "", keepDraft = false, signal) {
   const tick = ++revision;
-  const info = await api("state?month=" + encodeURIComponent(month));
+  const info = await api("state?month=" + encodeURIComponent(month), undefined, data?.owner, signal);
   if (data && data.user.name !== info.user.name) {
     location.reload();
     return;
@@ -652,7 +591,8 @@ async function act(a, id, button) {
     window.scrollTo(0, 0);
     return;
   }
-  if (a.startsWith("guard")) return guardAction(a, id);
+  if (/^tr[A-Z]/.test(a)) return transferUI.act(a, id, button);
+  if (a.startsWith("guard")) return guardAction(a, id, button);
   if (/^pay[A-Z]/.test(a)) return paymentAction(a, id, button);
   if (a === "assistant" || a.startsWith("ai")) return aiAction(a, id);
   if (a.startsWith("family")) return familyAction(a, id);

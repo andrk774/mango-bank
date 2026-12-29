@@ -196,10 +196,11 @@ function guardTeam(x) {
   );
 }
 
-async function guardAction(a, id) {
+async function guardAction(a, id, button) {
   if (a === "guardSettings") return guardSettings();
   if (a === "guardReceipt") {
-    const r = await api("transfer-receipt/" + encodeURIComponent(id));
+    const r = await api("transfer-receipt/" + encodeURIComponent(id), undefined, data.owner, payTimeout());
+    if (r.tx !== id || (button && (!button.isConnected || (button.closest("dialog") && !modal.open)))) return;
     return dialog(
       "Квитанция · учебный перевод",
       item(
@@ -209,6 +210,12 @@ async function guardAction(a, id) {
         (r.amount < 0 ? "Кому" : "От кого") + " · @" + r.counterparty,
       ) +
         item(r.at ? stamp(r.at) : r.day, "Номер перевода · " + r.tx) +
+        item("Комиссия", rub(r.fee, true)) +
+        btn("trPdf", "Скачать PDF", "Download", "primary", r.tx) +
+        (r.amount < 0 && !r.is_return
+          ? btn("trRepeat", "Повторить", "RefreshCw", "secondary", r.tx) +
+            btn("trSchedule", "Автоперевод", "CalendarDays", "secondary", r.tx)
+          : "") +
         (r.amount > 0
           ? item("Доступно к возврату", rub(r.remaining, true)) +
             (r.remaining

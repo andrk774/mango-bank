@@ -1,7 +1,6 @@
 """Exercise the two actual adapters and a TLS Mango Bank on loopback, with ephemeral data."""
 
 import json
-import search_proxy
 import os
 import secrets
 import socket
@@ -12,6 +11,8 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
+
+import search_proxy
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAVEL, BOT = [Path(x).resolve() for x in sys.argv[1:]]
@@ -45,16 +46,21 @@ with tempfile.TemporaryDirectory() as directory:
         port = sock.getsockname()[1]
     url = f"https://127.0.0.1:{port}"
     tokens = {n: secrets.token_hex(24) for n in ("travel", "bot")}
-    base = dict(
-        PATH=os.environ["PATH"], PYTHONDONTWRITEBYTECODE="1", MANGO_BANK_URL=url
-    )
+    base = {
+        "PATH": os.environ["PATH"],
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "MANGO_BANK_URL": url,
+    }
     server = dict(
         base,
         BANK_HOME=directory,
         BANK_HTTPS="1",
         PAYMENT_MODE="offline",
         BANK_PARTNERS_JSON=json.dumps(
-            [dict(owner="alex", partner=n, token=token) for n, token in tokens.items()]
+            [
+                {"owner": "alex", "partner": n, "token": token}
+                for n, token in tokens.items()
+            ]
         ),
     )
     users = dict(

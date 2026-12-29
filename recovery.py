@@ -13,6 +13,7 @@ from pathlib import Path
 
 import controls
 import store as s
+import transfer_schedules
 
 
 def integrity(c):
@@ -58,6 +59,8 @@ def integrity(c):
 
 
 def sanitize(c):
+    if c.execute("PRAGMA user_version").fetchone()[0] >= 8:
+        transfer_schedules.revoke(c)
     if c.execute("PRAGMA user_version").fetchone()[0] >= 6:
         c.execute("DELETE FROM guard_visibility")
         c.execute("DELETE FROM family_handover")
@@ -201,14 +204,16 @@ def restore(filename, folder):
         target.mkdir(mode=0o700)
         (target / "OFFLINE").touch(mode=0o600)
         os.link(draft, target / "bank.db")
-    return dict(
-        restored=str(target),
-        at=s.now(),
-        seconds=round(time.monotonic() - start, 3),
-        totals=before,
-        statuses=True,
-        backup_age_seconds=max(0, s.now() - created) if created is not None else None,
-    )
+    return {
+        "restored": str(target),
+        "at": s.now(),
+        "seconds": round(time.monotonic() - start, 3),
+        "totals": before,
+        "statuses": True,
+        "backup_age_seconds": max(0, s.now() - created)
+        if created is not None
+        else None,
+    }
 
 
 def drill(copy):
@@ -291,11 +296,11 @@ def status(folder):
         last = c.execute(
             "SELECT max(at) FROM audit WHERE event='restore.verified'"
         ).fetchone()[0]
-    return dict(
-        free_bytes=shutil.disk_usage(root).free,
-        backup_age_seconds=max(0, s.now() - stamp) if stamp is not None else None,
-        restore_age_seconds=s.now() - last if last else None,
-    )
+    return {
+        "free_bytes": shutil.disk_usage(root).free,
+        "backup_age_seconds": max(0, s.now() - stamp) if stamp is not None else None,
+        "restore_age_seconds": s.now() - last if last else None,
+    }
 
 
 def latest(folder):

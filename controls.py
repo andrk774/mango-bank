@@ -7,16 +7,16 @@ import uuid
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+import merchant_schema
 import schema4
 import schema5
 import schema6
-import merchant_schema
 import store as s
 from schema3 import SCHEMA as EXTRA
 
 router = APIRouter()
 
-VERSION = 7
+VERSION = 8
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grants(name TEXT REFERENCES profiles,role TEXT,scope TEXT,PRIMARY KEY(name,role,scope));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,event TEXT,ref TEXT,environment TEXT);
@@ -90,6 +90,7 @@ def apply_schema(c, script):
 def migrate(c):
     import planning_lab
     import shiftbook
+    import transfer_schedules
     import validation_lab
     import workcases
 
@@ -100,9 +101,18 @@ def migrate(c):
         if old > VERSION:
             raise ValueError("База новее приложения")
         for script in (
-            s.SCHEMA, SCHEMA, EXTRA, schema4.SCHEMA, schema5.SCHEMA,
-            schema6.SCHEMA, merchant_schema.SCHEMA,
-            planning_lab.SCHEMA, shiftbook.SCHEMA, workcases.SCHEMA, validation_lab.SCHEMA,
+            s.SCHEMA,
+            SCHEMA,
+            EXTRA,
+            schema4.SCHEMA,
+            schema5.SCHEMA,
+            schema6.SCHEMA,
+            merchant_schema.SCHEMA,
+            transfer_schedules.SCHEMA,
+            planning_lab.SCHEMA,
+            shiftbook.SCHEMA,
+            workcases.SCHEMA,
+            validation_lab.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.

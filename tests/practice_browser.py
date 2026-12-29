@@ -2,7 +2,8 @@
 
 import os
 from pathlib import Path
-from payments_browser import server, expect, sync_playwright
+
+from payments_browser import expect, server, sync_playwright
 
 
 def exercise(browser, base, users):

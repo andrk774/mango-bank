@@ -49,44 +49,44 @@ TRANSITIONS = {
     "closed": ("open",),  # Only for an incident with a reason for reopening.
     "cancelled": (),
 }
-STATES = dict(
-    open="Ожидает приёма",
-    active="В работе",
-    returned="Нужно дополнить",
-    fixed="Ждёт проверки",
-    closed="Завершена",
-    cancelled="Отменена",
-)
-CHANNELS = dict(chat="Чат", phone="Телефон", office="Офис")
-CANCEL = dict(
-    changed="Планы изменились",
-    duplicate="Повторная заявка",
-    unavailable="Встреча не состоялась",
-)
-RETURN = dict(
-    incomplete="Не хватает подтверждений",
-    mismatch="Есть расхождения",
-    expired="Подтверждение устарело",
-)
-REOPEN = dict(recurred="Проблема повторилась", failed="Проверка выявила ошибку")
-ACTIONS = dict(
-    create="Создать заявку",
-    assign="Передать сотруднику",
-    accept="Принять в работу",
-    channel="Сменить канал",
-    amend="Подать повторно",
-    send_back="Вернуть на доработку",
-    close="Завершить",
-    cancel="Отменить заявку",
-    reschedule="Перенести встречу",
-    issue="Подтвердить выдачу",
-    receive="Подтвердить получение",
-    fix="Зафиксировать исправление",
-    verify="Подтвердить проверку",
-    reopen="Открыть повторно",
-    withdraw="Отозвать согласие",
-    contacted="Завершить повторный контакт",
-)
+STATES = {
+    "open": "Ожидает приёма",
+    "active": "В работе",
+    "returned": "Нужно дополнить",
+    "fixed": "Ждёт проверки",
+    "closed": "Завершена",
+    "cancelled": "Отменена",
+}
+CHANNELS = {"chat": "Чат", "phone": "Телефон", "office": "Офис"}
+CANCEL = {
+    "changed": "Планы изменились",
+    "duplicate": "Повторная заявка",
+    "unavailable": "Встреча не состоялась",
+}
+RETURN = {
+    "incomplete": "Не хватает подтверждений",
+    "mismatch": "Есть расхождения",
+    "expired": "Подтверждение устарело",
+}
+REOPEN = {"recurred": "Проблема повторилась", "failed": "Проверка выявила ошибку"}
+ACTIONS = {
+    "create": "Создать заявку",
+    "assign": "Передать сотруднику",
+    "accept": "Принять в работу",
+    "channel": "Сменить канал",
+    "amend": "Подать повторно",
+    "send_back": "Вернуть на доработку",
+    "close": "Завершить",
+    "cancel": "Отменить заявку",
+    "reschedule": "Перенести встречу",
+    "issue": "Подтвердить выдачу",
+    "receive": "Подтвердить получение",
+    "fix": "Зафиксировать исправление",
+    "verify": "Подтвердить проверку",
+    "reopen": "Открыть повторно",
+    "withdraw": "Отозвать согласие",
+    "contacted": "Завершить повторный контакт",
+}
 TIPS = {
     "receipt": ["DEMO-01", "Откройте историю и выберите квитанцию нужной операции."],
     "repeat": [
@@ -99,28 +99,32 @@ TIPS = {
     ],
 }
 CHECKLISTS = {
-    "profile": dict(
-        purpose="Цель обслуживания",
-        source="Источник средств",
-        identity="Личность подтверждена",
-    ),
-    "mortgage": dict(
-        application="Заявление",
-        property="Документы на объект",
-        income="Подтверждение дохода",
-    ),
-    "meeting": dict(
-        identity="Личность сверена",
-        package="Комплект документов получен",
-        signed="Подпись получена",
-    ),
+    "profile": {
+        "purpose": "Цель обслуживания",
+        "source": "Источник средств",
+        "identity": "Личность подтверждена",
+    },
+    "mortgage": {
+        "application": "Заявление",
+        "property": "Документы на объект",
+        "income": "Подтверждение дохода",
+    },
+    "meeting": {
+        "identity": "Личность сверена",
+        "package": "Комплект документов получен",
+        "signed": "Подпись получена",
+    },
 }
 
 
 def kind(label, team, hours, topics, results=None):
-    return dict(
-        label=label, team=team, hours=hours, topics=topics, results=results or {}
-    )
+    return {
+        "label": label,
+        "team": team,
+        "hours": hours,
+        "topics": topics,
+        "results": results or {},
+    }
 
 
 KINDS = {
@@ -128,80 +132,86 @@ KINDS = {
         "Вопрос по операции",
         "payment",
         1,
-        dict(
-            receipt="Квитанция", repeat="Возможный повтор", display="Запись в истории"
-        ),
-        dict(explained="Дано разъяснение", checked="Запись сверена"),
+        {
+            "receipt": "Квитанция",
+            "repeat": "Возможный повтор",
+            "display": "Запись в истории",
+        },
+        {"explained": "Дано разъяснение", "checked": "Запись сверена"},
     ),
     "diagnostic": kind(
         "ИТ-диагностика",
         "payment",
         2,
-        dict(
-            receipt="Нет квитанции", repeat="Повтор запроса", display="Запись не видна"
-        ),
-        dict(restored="Отображение восстановлено", advised="Даны инструкции"),
+        {
+            "receipt": "Нет квитанции",
+            "repeat": "Повтор запроса",
+            "display": "Запись не видна",
+        },
+        {"restored": "Отображение восстановлено", "advised": "Даны инструкции"},
     ),
     "profile": kind(
         "Проверка анкеты",
         "identity",
         4,
-        dict(initial="Новая анкета", update="Уточнение сведений"),
-        dict(verified="Сведения проверены", declined="Сведения не подтверждены"),
+        {"initial": "Новая анкета", "update": "Уточнение сведений"},
+        {"verified": "Сведения проверены", "declined": "Сведения не подтверждены"},
     ),
     "mortgage": kind(
         "Документы по ипотеке",
         "identity",
         48,
-        dict(flat="Квартира", house="Дом"),
-        dict(complete="Комплект проверен"),
+        {"flat": "Квартира", "house": "Дом"},
+        {"complete": "Комплект проверен"},
     ),
     "meeting": kind(
-        "Встреча и выдача карты", "general", 0, dict(office="Офис", visit="Выезд")
+        "Встреча и выдача карты", "general", 0, {"office": "Офис", "visit": "Выезд"}
     ),
     "incident": kind(
         "Внутренний инцидент",
         "general",
         2,
-        dict(
-            access="Ошибка доступа", data="Расхождение данных", failure="Сбой сервиса"
-        ),
-        dict(corrected="Ошибка устранена", restored="Сервис восстановлен"),
+        {
+            "access": "Ошибка доступа",
+            "data": "Расхождение данных",
+            "failure": "Сбой сервиса",
+        },
+        {"corrected": "Ошибка устранена", "restored": "Сервис восстановлен"},
     ),
     "task": kind(
         "Задача сотруднику",
         "general",
         24,
-        dict(
-            report="Подготовить отчёт",
-            review="Проверить процесс",
-            training="Пройти практикум",
-        ),
-        dict(done="Задача выполнена", blocked="Нужны дополнительные ресурсы"),
+        {
+            "report": "Подготовить отчёт",
+            "review": "Проверить процесс",
+            "training": "Пройти практикум",
+        },
+        {"done": "Задача выполнена", "blocked": "Нужны дополнительные ресурсы"},
     ),
     "consult": kind(
         "Консультация",
         "general",
         24,
-        dict(card="Карта", deposit="Вклад", service="Обслуживание"),
-        dict(
-            explained="Условия разъяснены",
-            interested="Есть интерес к продукту",
-            declined="Клиент отказался",
-        ),
+        {"card": "Карта", "deposit": "Вклад", "service": "Обслуживание"},
+        {
+            "explained": "Условия разъяснены",
+            "interested": "Есть интерес к продукту",
+            "declined": "Клиент отказался",
+        },
     ),
     "document": kind(
         "Передача документа",
         "general",
         8,
-        dict(contract="Учебный договор", act="Акт сверки", request="Заявление"),
+        {"contract": "Учебный договор", "act": "Акт сверки", "request": "Заявление"},
     ),
     "equipment": kind(
         "Обслуживание оборудования",
         "general",
         8,
-        dict(atm="Банкомат № 1", printer="Принтер № 2", terminal="Терминал № 3"),
-        dict(repaired="Оборудование исправлено", replaced="Оборудование заменено"),
+        {"atm": "Банкомат № 1", "printer": "Принтер № 2", "terminal": "Терминал № 3"},
+        {"repaired": "Оборудование исправлено", "replaced": "Оборудование заменено"},
     ),
 }
 LINKED = {"support", "diagnostic"}
@@ -433,25 +443,25 @@ def queue(req: Request):
         n = s.user(c, req)
         auditor = ctl.has(c, n, "auditor")
         now = s.now()
-        return dict(
-            now=now,
-            auditor=auditor,
-            kinds=KINDS,
-            states=STATES,
-            channels=CHANNELS,
-            checklists=CHECKLISTS,
-            labels=ACTIONS,
-            reasons=dict(cancel=CANCEL, send_back=RETURN, reopen=REOPEN),
-            agents=[] if auditor else agent_list(c, n),
-            operations=[]
+        return {
+            "now": now,
+            "auditor": auditor,
+            "kinds": KINDS,
+            "states": STATES,
+            "channels": CHANNELS,
+            "checklists": CHECKLISTS,
+            "labels": ACTIONS,
+            "reasons": {"cancel": CANCEL, "send_back": RETURN, "reopen": REOPEN},
+            "agents": [] if auditor else agent_list(c, n),
+            "operations": []
             if auditor
             else ctl.rows(
                 c,
                 "SELECT tx,day,category FROM ledger WHERE name=? ORDER BY id DESC LIMIT 60",
                 n,
             ),
-            items=[describe(x, n, auditor, now) for x in visible(c, n, auditor)],
-        )
+            "items": [describe(x, n, auditor, now) for x in visible(c, n, auditor)],
+        }
 
 
 @router.get("/{case_id}")
@@ -497,13 +507,15 @@ def create(req: Request, d: New):
                 (n, d.tx, k),
             ).fetchone()
             if existing:
-                return dict(id=existing[0], existing=True)
+                return {"id": existing[0], "existing": True}
         elif k in FORMS:
             fields.add("checks")
             if k == "mortgage":
                 fields.add("valid_until")
             checks = check_docs(k, d, now)
-            if missing(dict(kind=k, checks=checks, valid_until=d.valid_until), now):
+            if missing(
+                {"kind": k, "checks": checks, "valid_until": d.valid_until}, now
+            ):
                 state = "returned"
         elif k == "meeting":
             fields.add("slot")
@@ -515,7 +527,9 @@ def create(req: Request, d: New):
             if d.due is not None:
                 due = check_time(d.due, now)
         validate_fields(d, fields)
-        if d.agent and not valid_agent(c, dict(owner=n, team=config["team"]), d.agent):
+        if d.agent and not valid_agent(
+            c, {"owner": n, "team": config["team"]}, d.agent
+        ):
             s.error("Выберите доступного сотрудника другой учётной записи")
         try:
             cid = c.execute(
@@ -545,7 +559,7 @@ def create(req: Request, d: New):
             s.error("Время уже занято. Выберите другой получасовой интервал", 409)
         case = lookup(c, n, False, cid)
         log(c, case, n, "create", "incomplete" if state == "returned" else None)
-        return dict(id=cid)
+        return {"id": cid}
 
 
 def transition(c, case, d, now):
@@ -653,4 +667,4 @@ def update(req: Request, case_id: CaseID, d: Change):
         if d.action == "issue":
             c.execute("INSERT INTO workcase_issues VALUES(?,?,?)", (case_id, now, n))
         log(c, case, n, d.action, d.reason or None)
-        return dict(id=case_id, revision=case["revision"], state=case["state"])
+        return {"id": case_id, "revision": case["revision"], "state": case["state"]}

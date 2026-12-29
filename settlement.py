@@ -16,6 +16,7 @@ import payments as pay
 import store as s
 from controls import Input, event, rows, shop, shops
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 ALLOWED = {
     "unknown": {"pending", "paid", "cancelled", "partial_refund", "refunded"},
@@ -457,7 +458,10 @@ async def worker():
         try:
             await asyncio.to_thread(tick)
         except Exception as exc:
-            logging.error("bank maintenance: %s", type(exc).__name__)
+            # Keep the worker alive without exposing gateway responses in the log.
+            # Preserve the call stack, but discard the original message and chain.
+            safe = RuntimeError(type(exc).__name__).with_traceback(exc.__traceback__)
+            logger.exception("bank maintenance failed", exc_info=safe)
         await asyncio.sleep(15)
 
 
@@ -520,13 +524,13 @@ def registry_versions(c, owner, d, store):
             (*scope, json.dumps(after), s.now()),
         )
     if row:
-        return dict(
-            added=sorted(after.keys() - before.keys()),
-            removed=sorted(before.keys() - after.keys()),
-            changed=sorted(
+        return {
+            "added": sorted(after.keys() - before.keys()),
+            "removed": sorted(before.keys() - after.keys()),
+            "changed": sorted(
                 k for k in before.keys() & after.keys() if before[k] != after[k]
             ),
-        )
+        }
 
 
 @router.post("/api/registry")
@@ -557,22 +561,24 @@ def compare(req: Request, d: Statement):
                 (x.order, *scope),
             ).fetchone()
             if not b:
-                result.append(dict(order=x.order, issues=["unknown"], differences={}))
+                result.append(
+                    {"order": x.order, "issues": ["unknown"], "differences": {}}
+                )
                 continue
-            expected = dict(
-                currency="RUB",
-                shop=b["store"],
-                amount=b["amount"],
-                remote=b["remote"],
-                status=b["status"],
-            )
+            expected = {
+                "currency": "RUB",
+                "shop": b["store"],
+                "amount": b["amount"],
+                "remote": b["remote"],
+                "status": b["status"],
+            }
             if x.refund is not None or x.status in ("partial_refund", "refunded"):
                 expected["refund"] = b["refund"]
             differences = {}
             for key, value in expected.items():
                 actual = getattr(x, key)
                 if value != actual or key == "refund" and value is None:
-                    diff = dict(expected=value, actual=actual)
+                    diff = {"expected": value, "actual": actual}
                     if key in ("amount", "refund") and None not in (actual, value):
                         diff["delta"] = actual - value
                     differences[key] = diff
@@ -583,18 +589,18 @@ def compare(req: Request, d: Statement):
                     x.order,
                     "mismatch",
                     signal,
-                    dict(mismatch=signal, differences=differences),
+                    {"mismatch": signal, "differences": differences},
                 )
             result.append(
-                dict(order=x.order, issues=list(differences), differences=differences)
+                {
+                    "order": x.order,
+                    "issues": list(differences),
+                    "differences": differences,
+                }
             )
         if d.complete and not incomplete:
             start = (
-                int(
-                    dt.datetime.combine(
-                        d.day, dt.time(), tzinfo=dt.timezone.utc
-                    ).timestamp()
-                )
+                int(dt.datetime.combine(d.day, dt.time(), tzinfo=dt.UTC).timestamp())
                 - 60 * d.offset_minutes
             )
             for (bid,) in c.execute(
@@ -604,7 +610,9 @@ def compare(req: Request, d: Statement):
                 (*scope, start, start + 86400),
             ):
                 if bid not in seen:
-                    result.append(dict(order=bid, issues=["missing"], differences={}))
+                    result.append(
+                        {"order": bid, "issues": ["missing"], "differences": {}}
+                    )
                     flag(c, bid, "mismatch", "Нет в полном реестре за " + str(d.day))
         fingerprint = s.digest(d.model_dump_json() + json.dumps(result))
         if c.execute(
@@ -614,17 +622,17 @@ def compare(req: Request, d: Statement):
             event(c, n, "registry.checked", fingerprint[:12], d.mode)
         used(c, p["name"], n, "check")
         if d.day or d.declared_count is not None or d.declared_total is not None:
-            return dict(
-                rows=result,
-                count=count,
-                total=total,
-                incomplete=incomplete,
-                revisions=(
+            return {
+                "rows": result,
+                "count": count,
+                "total": total,
+                "incomplete": incomplete,
+                "revisions": (
                     registry_versions(c, p["name"], d, cfg[1])
                     if d.day and not incomplete
                     else None
                 ),
-            )
+            }
         return result
 
 
@@ -729,24 +737,24 @@ def replay(req: Request, fid: int):
                 "differences", {}
             )
         inputs = json.loads(f["inputs"])
-        return dict(
-            rule=f["rule"],
-            version=f["version"],
-            match=evaluate(f["rule"], f["version"], inputs),
-            differences=inputs.get("differences", {}),
-            history=history,
-            revision=risk_revision(c, f),
-            critical=f["rule"] in CRITICAL,
-        )
+        return {
+            "rule": f["rule"],
+            "version": f["version"],
+            "match": evaluate(f["rule"], f["version"], inputs),
+            "differences": inputs.get("differences", {}),
+            "history": history,
+            "revision": risk_revision(c, f),
+            "critical": f["rule"] in CRITICAL,
+        }
 
 
 def report(c, p, day, caps):
     owner = p["name"]
-    start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.timezone.utc).timestamp())
-    return dict(
-        owner=owner,
-        gateways=list(pay.enabled(c, p)),
-        summary=rows(
+    start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.UTC).timestamp())
+    return {
+        "owner": owner,
+        "gateways": list(pay.enabled(c, p)),
+        "summary": rows(
             c,
             """SELECT b.gateway,b.mode,b.store,count(*) count,sum(b.net) total,sum(b.net IS NULL) unknown FROM sales b
          WHERE b.name=? AND b.paid>=? AND b.paid<? AND b.status IN ('paid','partial_refund') GROUP BY 1,2,3""",
@@ -754,12 +762,12 @@ def report(c, p, day, caps):
             start,
             start + 86400,
         ),
-        funnel=rows(
+        "funnel": rows(
             c,
             "SELECT gateway,mode,store,event,count(*) count FROM funnel f JOIN bills b ON b.id=f.bill WHERE name=? GROUP BY 1,2,3,4",
             owner,
         ),
-        refunds=rows(
+        "refunds": rows(
             c,
             """SELECT gateway,mode,store,count(*) count,sum(r.amount) total,sum(r.amount IS NULL) unknown
                FROM refund_changes r JOIN bills b ON b.id=r.bill
@@ -768,14 +776,14 @@ def report(c, p, day, caps):
             start,
             start + 86400,
         ),
-        cohorts=rows(
+        "cohorts": rows(
             c,
             """SELECT date(created,'unixepoch','-6 days','weekday 1') week,gateway,mode,
                       count(*) count,sum(status IN ('paid','partial_refund','refunded')) paid
                FROM bills WHERE name=? GROUP BY 1,2,3 ORDER BY week DESC LIMIT 52""",
             owner,
         ),
-        delays=(
+        "delays": (
             rows(
                 c,
                 """SELECT b.mode,b.gateway,
@@ -793,7 +801,7 @@ def report(c, p, day, caps):
             if "check" in caps
             else []
         ),
-        paid=(
+        "paid": (
             rows(
                 c,
                 """SELECT b.id,b.title,b.gateway,b.mode,b.paid,b.checked FROM sales b
@@ -804,7 +812,7 @@ def report(c, p, day, caps):
             if "check" in caps
             else []
         ),
-        signals=(
+        "signals": (
             rows(
                 c,
                 """SELECT f.id,f.rule,f.version,f.bill,f.decision,f.evidence,f.opened,f.reviewer,
@@ -816,14 +824,14 @@ def report(c, p, day, caps):
             if "check" in caps
             else []
         ),
-        alerts=(
+        "alerts": (
             rows(
                 c, "SELECT * FROM alerts WHERE owner=? ORDER BY id DESC LIMIT 50", owner
             )
             if "check" in caps
             else []
         ),
-        queue=(
+        "queue": (
             rows(
                 c,
                 """SELECT b.id,b.gateway,b.mode,j.due,j.tries,j.failures,j.checked,? - b.created age FROM bills b JOIN checks j ON b.id=j.bill WHERE b.name=? AND b.status IN ('unknown','pending') AND b.gateway!='demo' ORDER BY b.created LIMIT 100""",
@@ -833,7 +841,7 @@ def report(c, p, day, caps):
             if "check" in caps
             else []
         ),
-        traces=(
+        "traces": (
             rows(
                 c,
                 "SELECT a.at,a.event,a.ref,a.environment FROM audit a JOIN bills b ON b.id=a.ref WHERE b.name=? ORDER BY a.id DESC LIMIT 100",
@@ -842,4 +850,4 @@ def report(c, p, day, caps):
             if "check" in caps
             else []
         ),
-    )
+    }

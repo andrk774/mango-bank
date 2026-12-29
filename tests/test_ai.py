@@ -183,24 +183,24 @@ class Assistant(Lab):
         self.assertNotIn(right, str(summary))
         self.post(staff, "select", owner="second")
         self.assertEqual(
-            staff.post("/api/assistant", json=dict(mode="shop")).status_code, 409
+            staff.post("/api/assistant", json={"mode": "shop"}).status_code, 409
         )
         staff.headers["X-Mango-Shop"] = "second"
         self.assertEqual(
-            staff.post("/api/assistant", json=dict(mode="shop")).status_code, 403
+            staff.post("/api/assistant", json={"mode": "shop"}).status_code, 403
         )
         self.assertEqual(
-            self.b.post("/api/assistant", json=dict(mode="shop")).status_code, 403
+            self.b.post("/api/assistant", json={"mode": "shop"}).status_code, 403
         )
 
     def test_inputs_and_session(self):
         for invalid in [
-            dict(mode="bad"),
-            dict(q="a" * 241),
-            dict(q=" "),
-            dict(q="Траты", owner="client"),
-            dict(page=-1),
-            dict(mode="help", q=""),
+            {"mode": "bad"},
+            {"q": "a" * 241},
+            {"q": " "},
+            {"q": "Траты", "owner": "client"},
+            {"page": -1},
+            {"mode": "help", "q": ""},
         ]:
             self.assertIn(
                 self.a.post("/api/assistant", json=invalid).status_code,
@@ -279,7 +279,7 @@ class Assistant(Lab):
     def test_stale_login(self):
         self.a.headers["X-Mango-User"] = "other"
         self.assertEqual(
-            self.a.post("/api/assistant", json=dict(q="мои расходы")).status_code, 409
+            self.a.post("/api/assistant", json={"q": "мои расходы"}).status_code, 409
         )
 
     def test_guide_is_complete_but_nonessential(self):
@@ -300,6 +300,9 @@ class Assistant(Lab):
         for q, key in [
             ("Как работает прогноз Mango AI?", "ai-forecast"),
             ("Как Mango AI ищет повторы?", "ai-review"),
+            ("Как скачать чек перевода в PDF?", "transfer-pdf"),
+            ("Как настроить автоперевод?", "transfer-schedule"),
+            ("Как отключить автоперевод?", "transfer-cancel-schedule"),
         ]:
             self.assertEqual(self.ask(q).get("items", [{}])[0].get("id"), key)
 

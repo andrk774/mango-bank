@@ -18,6 +18,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements-test.txt
+      - name: Check Python code and formatting
+        run: |
+          ruff check .
+          ruff format --check .
       - run: python tests/gate.py
         env:
           BANK_RELEASE_OWNER: ${{ github.repository_owner }}
@@ -30,6 +34,7 @@ jobs:
           python tests/history_browser.py
           python tests/payment_status_browser.py
           python tests/practice_browser.py
+          python tests/transfer_result_browser.py
           node tests/import_check.cjs
         env:
           BANK_CHROMIUM: ""

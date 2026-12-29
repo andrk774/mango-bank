@@ -65,22 +65,22 @@ class Merchant04(Lab):
                 mode="test",
             )["id"]
         path = "bills/" + bid
-        response = dict(
-            id="p-1",
-            paid=True,
-            status="succeeded",
-            test=True,
-            metadata=dict(order_id=bid),
-            recipient=dict(account_id="501"),
-            amount=dict(currency="RUB", value="1000.00"),
-        )
+        response = {
+            "id": "p-1",
+            "paid": True,
+            "status": "succeeded",
+            "test": True,
+            "metadata": {"order_id": bid},
+            "recipient": {"account_id": "501"},
+            "amount": {"currency": "RUB", "value": "1000.00"},
+        }
         self.post(self.a, "reserve", rate=10)
         for amount, expected in [("250.00", 75000), ("300.00", 70000)]:
             with patch.object(
                 payments,
                 "call",
                 return_value=dict(
-                    response, refunded_amount=dict(value=amount, currency="RUB")
+                    response, refunded_amount={"value": amount, "currency": "RUB"}
                 ),
             ):
                 self.post(self.a, path + "/check")
@@ -97,7 +97,7 @@ class Merchant04(Lab):
             payments,
             "call",
             return_value=dict(
-                response, refunded_amount=dict(value="10.00", currency="RUB")
+                response, refunded_amount={"value": "10.00", "currency": "RUB"}
             ),
         ):
             self.assertEqual(
@@ -142,25 +142,25 @@ class Merchant04(Lab):
         self.assertEqual(self.a.get("/health").status_code, 200)
 
     def test_cart_and_payout(self):
-        cart = dict(
-            lines=[dict(title="Деталь", price=50005, quantity=2)],
-            discount=11,
-            delivery=1,
-        )
-        order = dict(
-            cart=cart,
-            title="Test",
-            gateway="demo",
-            mode="demo",
-            amount=100000,
-            key=uid(),
-        )
+        cart = {
+            "lines": [{"title": "Деталь", "price": 50005, "quantity": 2}],
+            "discount": 11,
+            "delivery": 1,
+        }
+        order = {
+            "cart": cart,
+            "title": "Test",
+            "gateway": "demo",
+            "mode": "demo",
+            "amount": 100000,
+            "key": uid(),
+        }
         bid = self.post(self.a, "bills", **order)["id"]
         self.assertEqual(self.get("bills/" + bid)["cart"], cart)
         for bad, code in [
-            (dict(amount=99999), 400),
-            (dict(cart=None), 409),
-            (dict(cart=dict(cart, discount=12, delivery=2)), 409),
+            ({"amount": 99999}, 400),
+            ({"cart": None}, 409),
+            ({"cart": dict(cart, discount=12, delivery=2)}, 409),
         ]:
             self.assertEqual(
                 self.a.post("/api/bills", json={**order, **bad}).status_code, code
@@ -174,7 +174,7 @@ class Merchant04(Lab):
     def test_partner_lost_ack(self):
         os.environ["BANK_PARTNERS_JSON"] = json.dumps(
             [
-                dict(token=x * 40, owner="owner", partner=k)
+                {"token": x * 40, "owner": "owner", "partner": k}
                 for x, k in [("A", "travel"), ("B", "bot")]
             ]
         )
@@ -183,7 +183,7 @@ class Merchant04(Lab):
         bid = self.b.post(
             path + "orders",
             headers=auth("A"),
-            json=dict(external="TR1", title="Комиссия", amount=1500),
+            json={"external": "TR1", "title": "Комиссия", "amount": 1500},
         ).json()["id"]
         self.post(self.a, "bills/" + bid + "/simulate", result="paid")
 
@@ -227,7 +227,7 @@ class Merchant04(Lab):
         self.assertIsNone(post("claim")["event"])
 
     def test_access_freshness_and_scope(self):
-        args = dict(name="client", role="read", grant=True)
+        args = {"name": "client", "role": "read", "grant": True}
         with s.db(True) as c:
             c.execute("UPDATE confirmations SET at=at-301")
         for path, data in [("guardian", {"helper": "client"}), ("shop/grants", args)]:
@@ -250,7 +250,7 @@ class Merchant04(Lab):
         self.assertEqual(self.a.get("/api/find").status_code, 405)
         for term in ["Куропаткин", "TRAVEL-648129"]:
             with self.assertLogs("httpx", level="INFO") as logs:
-                response = self.a.post("/api/find", json=dict(q=term, download=True))
+                response = self.a.post("/api/find", json={"q": term, "download": True})
                 response.raise_for_status()
             self.assertNotIn(term, str(logs.output) + str(response.headers))
             self.assertFalse(response.request.url.query)
@@ -286,7 +286,7 @@ class Merchant04(Lab):
             ["Первый вопрос", "Продолжение"],
         )
         self.assertEqual(
-            self.get("support/" + str(a))["linked"], [dict(source=a, target=b)]
+            self.get("support/" + str(a))["linked"], [{"source": a, "target": b}]
         )
         self.assertEqual([x["id"] for x in self.get("attention")["tickets"]], [b])
 
@@ -296,7 +296,11 @@ class Merchant04(Lab):
             for body in ("Обращение", "Продолжение")
         ]
         self.post(
-            self.a, f"support/{src}/documents", kind="request", text="Данные", preview=False
+            self.a,
+            f"support/{src}/documents",
+            kind="request",
+            text="Данные",
+            preview=False,
         )
         self.post(self.a, f"support/{dst}/merge", source=src)
         cutoff = s.now() - 90 * 86400
@@ -313,7 +317,9 @@ class Merchant04(Lab):
         with s.db() as c:
             for table in ("documents", "messages"):
                 self.assertIsNone(
-                    c.execute(f"SELECT 1 FROM {table} WHERE ticket=?", (src,)).fetchone()
+                    c.execute(
+                        f"SELECT 1 FROM {table} WHERE ticket=?", (src,)
+                    ).fetchone()
                 )
             self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
 
@@ -326,7 +332,7 @@ class Personal04(Lab):
         left, right = wallet(self.a, "Карта", 1000000), wallet(self.a, "Кошелёк", 0)
         other = wallet(self.b, "Счёт", 1000000)
         before = self.a.get("/api/state").json()["totals"]
-        args = dict(key=uid(), src=left, dst=right, amount=500000)
+        args = {"key": uid(), "src": left, "dst": right, "amount": 500000}
         for i in range(2):
             self.post(self.a, "wallets/move", **args)
         self.assertEqual(
@@ -334,9 +340,9 @@ class Personal04(Lab):
         )
         self.assertEqual(self.a.get("/api/state").json()["totals"], before)
         for bad in [
-            dict(amount=100),
-            dict(key=uid(), dst=other),
-            dict(key=uid(), amount=500001),
+            {"amount": 100},
+            {"key": uid(), "dst": other},
+            {"key": uid(), "amount": 500001},
         ]:
             self.assertIn(
                 self.a.post("/api/wallets/move", json={**args, **bad}).status_code,
@@ -357,15 +363,15 @@ class Personal04(Lab):
         self.assertTrue(all(report[k] for k in ("balances", "relations", "login")))
 
     def test_pause_then_helper(self):
-        d = dict(key=uid(), recipient="client", amount=8000000)
+        d = {"key": uid(), "recipient": "client", "amount": 8000000}
         pid = self.post(self.a, "transfer", **d)["hold"]
         self.assertEqual(self.post(self.a, "transfer", **d)["hold"], pid)
         path = "holds/" + pid
         self.assertEqual(
-            self.a.post("/api/" + path, json=dict(action="confirm")).status_code, 409
+            self.a.post("/api/" + path, json={"action": "confirm"}).status_code, 409
         )
         self.assertEqual(
-            self.b.post("/api/" + path, json=dict(action="cancel")).status_code, 404
+            self.b.post("/api/" + path, json={"action": "cancel"}).status_code, 404
         )
         self.post(self.a, path, action="cancel")
         self.assertEqual(self.a.post("/api/transfer", json=d).status_code, 409)
@@ -379,7 +385,7 @@ class Personal04(Lab):
         self.assertEqual(self.a.get("/api/state").json()["balance"], 10000000)
 
     def test_pause_commit_exactly_once(self):
-        d = dict(key=uid(), recipient="client", amount=8000000)
+        d = {"key": uid(), "recipient": "client", "amount": 8000000}
         pid = self.post(self.a, "transfer", **d)["hold"]
         with s.db(True) as c:
             c.execute("UPDATE holds SET ready=1")

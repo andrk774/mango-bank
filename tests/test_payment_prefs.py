@@ -12,10 +12,19 @@ BASE = "/api/payment-prefs"
 FAVORITE = BASE + "/favorite"
 TEMPLATES = BASE + "/templates"
 EMPTY = {"favorites": [], "templates": []}
-TRANSFER = dict(
-    kind="transfer", target="client", label="На обед", amount=15055, note="Ужин"
-)
-SERVICE = dict(kind="service", target="city-tv", label="Телевидение", amount=56000)
+TRANSFER = {
+    "kind": "transfer",
+    "target": "client",
+    "label": "На обед",
+    "amount": 15055,
+    "note": "Ужин",
+}
+SERVICE = {
+    "kind": "service",
+    "target": "city-tv",
+    "label": "Телевидение",
+    "amount": 56000,
+}
 
 
 class PaymentPreferences(Lab):
@@ -26,9 +35,11 @@ class PaymentPreferences(Lab):
         return client.post(TEMPLATES, json=data).raise_for_status().json()
 
     def favorite(self, client, target, saved=True):
-        return client.post(
-            FAVORITE, json=dict(target=target, saved=saved)
-        ).raise_for_status().json()
+        return (
+            client.post(FAVORITE, json={"target": target, "saved": saved})
+            .raise_for_status()
+            .json()
+        )
 
     def test_persistent_personal_drafts_without_money_movement(self):
         self.assertEqual(self.prefs(self.a), EMPTY)
@@ -52,7 +63,7 @@ class PaymentPreferences(Lab):
         self.assertEqual(self.favorite(self.a, "cell", False)["favorites"], ["city-tv"])
         deleted = self.a.post(f"{TEMPLATES}/{transfer['id']}/delete", json={})
         self.assertEqual(
-            deleted.json(), dict(favorites=["city-tv"], templates=[service])
+            deleted.json(), {"favorites": ["city-tv"], "templates": [service]}
         )
         self.assertEqual(self.prefs(self.a), deleted.json())
 
@@ -100,19 +111,19 @@ class PaymentPreferences(Lab):
             r = self.a.post(TEMPLATES, json=dict(TRANSFER, target=target))
             self.assertEqual(r.status_code, code)
         for change in (
-            dict(amount=0),
-            dict(amount=100000001),
-            dict(amount=1.5),
-            dict(amount="25"),
-            dict(amount=True),
-            dict(note="a" * 81),
-            dict(label="  "),
-            dict(label="а" * 49),
-            dict(label="Услуга\x00"),
-            dict(kind="unsupported"),
-            dict(target="https://example.org"),
-            dict(kind="service", target="a.b"),
-            dict(owner="owner"),
+            {"amount": 0},
+            {"amount": 100000001},
+            {"amount": 1.5},
+            {"amount": "25"},
+            {"amount": True},
+            {"note": "a" * 81},
+            {"label": "  "},
+            {"label": "а" * 49},
+            {"label": "Услуга\x00"},
+            {"kind": "unsupported"},
+            {"target": "https://example.org"},
+            {"kind": "service", "target": "a.b"},
+            {"owner": "owner"},
         ):
             with self.subTest(change):
                 self.assertEqual(
@@ -120,7 +131,7 @@ class PaymentPreferences(Lab):
                     422,
                 )
         for target, saved in [("a.b", True), ("cell", 1), ("a" * 41, True)]:
-            r = self.a.post(FAVORITE, json=dict(target=target, saved=saved))
+            r = self.a.post(FAVORITE, json={"target": target, "saved": saved})
             self.assertEqual(r.status_code, 422)
         self.assertEqual(self.prefs(self.a), EMPTY)
 

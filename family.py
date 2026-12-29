@@ -1,9 +1,9 @@
 """Invite-only household journals. A new invite always has its own opaque id."""
 
 import datetime as dt
-import uuid
-import re
 import json
+import re
+import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
@@ -21,7 +21,7 @@ def new_id():
 
 
 def today():
-    return dt.datetime.fromtimestamp(s.now(), dt.timezone.utc).date().isoformat()
+    return dt.datetime.fromtimestamp(s.now(), dt.UTC).date().isoformat()
 
 
 def attendees(c, fid):
@@ -81,8 +81,8 @@ class NewFamily(Input):
 def overview(req: Request):
     with s.db() as c:
         n = s.user(c, req)
-        return dict(
-            journals=rows(
+        return {
+            "journals": rows(
                 c,
                 """SELECT f.id,f.owner,f.title FROM families f
              LEFT JOIN family_access a ON a.family=f.id AND a.member=?
@@ -92,13 +92,13 @@ def overview(req: Request):
                 n,
                 today(),
             ),
-            blocked=[
+            "blocked": [
                 r[0]
                 for r in c.execute(
                     "SELECT owner FROM family_blocks WHERE member=?", (n,)
                 )
             ],
-            invites=rows(
+            "invites": rows(
                 c,
                 """SELECT a.id,f.title,f.owner,a.expires,t.since,t.until_day,t.read_only FROM family_access a
              LEFT JOIN family_scopes t ON t.invitation=a.id
@@ -107,7 +107,7 @@ def overview(req: Request):
                 n,
                 s.now(),
             ),
-        )
+        }
 
 
 @router.post("")
@@ -121,7 +121,7 @@ def create(req: Request, d: NewFamily):
         ).rowcount:
             s.error("У вас уже есть свой семейный журнал", 409)
         event(c, n, "family.create", fid)
-        return dict(id=fid)
+        return {"id": fid}
 
 
 @router.get("/{fid}")
@@ -166,22 +166,24 @@ def journal(
             if n == f["owner"]
             else []
         )
-        return dict(
-            id=fid,
-            title=f["title"],
-            owner=f["owner"],
-            offer=offer[0] if offer else None,
-            members=members,
-            since=f["since"],
-            until_day=f["until_day"],
-            archived=f["archived"],
-            read_only=bool(f["read_only"] or f["archived"]),
-            readers=[dict(name=r["display_name"], since=r["since"]) for r in readers],
-            audience=s.digest(json.dumps(readers)),
-            balance=total,
-            entries=entries[:50],
-            more=len(entries) > 50,
-        )
+        return {
+            "id": fid,
+            "title": f["title"],
+            "owner": f["owner"],
+            "offer": offer[0] if offer else None,
+            "members": members,
+            "since": f["since"],
+            "until_day": f["until_day"],
+            "archived": f["archived"],
+            "read_only": bool(f["read_only"] or f["archived"]),
+            "readers": [
+                {"name": r["display_name"], "since": r["since"]} for r in readers
+            ],
+            "audience": s.digest(json.dumps(readers)),
+            "balance": total,
+            "entries": entries[:50],
+            "more": len(entries) > 50,
+        }
 
 
 class Invite(Input):
@@ -207,7 +209,12 @@ def visibility(req: Request, fid: str, d: Invite):
             "SELECT count(*) FROM family_entries WHERE family=? AND day>=?",
             (fid, str(d.since or "")),
         ).fetchone()[0]
-        return dict(count=count, since=d.since, until=d.until, read_only=d.read_only)
+        return {
+            "count": count,
+            "since": d.since,
+            "until": d.until,
+            "read_only": d.read_only,
+        }
 
 
 @router.post("/{fid}/invite")
@@ -249,7 +256,7 @@ def invite(req: Request, fid: str, d: Invite):
                     now + INVITE_LIFETIME,
                     int(
                         dt.datetime.combine(
-                            d.until, dt.time.max, tzinfo=dt.timezone.utc
+                            d.until, dt.time.max, tzinfo=dt.UTC
                         ).timestamp()
                     )
                     + 1,
@@ -265,7 +272,7 @@ def invite(req: Request, fid: str, d: Invite):
             (iid, str(d.since or ""), str(d.until or ""), int(d.read_only)),
         )
         event(c, n, "family.invite", fid)
-        return dict(id=iid)
+        return {"id": iid}
 
 
 class Answer(Input):
@@ -296,7 +303,7 @@ def answer(req: Request, iid: str, d: Answer):
                 (n, row["family"]),
             )
         event(c, n, "family." + d.action, row["family"])
-        return dict(id=row["family"])
+        return {"id": row["family"]}
 
 
 @router.post("/{fid}/remove/{iid}")
@@ -372,7 +379,7 @@ class Leave(Input):
 
 
 @router.post("/{fid}/leave")
-def leave(req: Request, fid: str, d: Leave = Leave()):
+def leave(req: Request, fid: str, d: Leave | None = None):
     with s.db(True) as c:
         n = s.user(c, req)
         if not c.execute(
@@ -380,7 +387,7 @@ def leave(req: Request, fid: str, d: Leave = Leave()):
             (fid, n),
         ).rowcount:
             s.error("Участие не найдено", 404)
-        if d.redact:
+        if d is not None and d.redact:
             c.execute(
                 "UPDATE family_entries SET title='Семейная операция' WHERE family=? AND author=?",
                 (fid, n),
@@ -419,12 +426,12 @@ def add(req: Request, fid: str, d: SharedEntry):
         if old:
             if old[1:] != fields:
                 s.error("Условия изменены", 409)
-            return dict(id=old[0])
+            return {"id": old[0]}
         rid = c.execute(
             "INSERT INTO family_entries(family,author,k,day,title,category,amount) VALUES(?,?,?,?,?,?,?)",
             args + fields,
         ).lastrowid
-        return dict(id=rid)
+        return {"id": rid}
 
 
 @router.post("/{fid}/entries/{eid}/delete")

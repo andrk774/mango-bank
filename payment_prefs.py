@@ -36,21 +36,21 @@ class Template(Input):
 
 
 def preferences(c, name):
-    return dict(
-        favorites=[
+    return {
+        "favorites": [
             r[0]
             for r in c.execute(
                 "SELECT target FROM payment_favorites WHERE owner=? ORDER BY id DESC",
                 (name,),
             )
         ],
-        templates=rows(
+        "templates": rows(
             c,
             """SELECT id,label,kind,target,amount,note FROM payment_templates
                WHERE owner=? ORDER BY id DESC""",
             name,
         ),
-    )
+    }
 
 
 @router.get("")

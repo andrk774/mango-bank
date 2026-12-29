@@ -5,7 +5,7 @@ import datetime as dt
 import json
 import re
 from collections import defaultdict
-from itertools import groupby
+from itertools import groupby, pairwise
 
 from fastapi import APIRouter, Request
 from pydantic import Field
@@ -68,7 +68,7 @@ def monthly_patterns(c, n, today):
             continue
         charges = [group[0] for group in months]
         days = [dt.date.fromisoformat(r["day"]) for r in charges]
-        if any(month_index(b) - month_index(a) != 1 for a, b in zip(days, days[1:])):
+        if any(month_index(b) - month_index(a) != 1 for a, b in pairwise(days)):
             continue
         prices = [r["amount"] for r in charges]
         if max(prices) * 100 > min(prices) * 105:
@@ -87,16 +87,18 @@ def monthly_patterns(c, n, today):
         fingerprint = s.digest(json.dumps([n, charges], sort_keys=True))
         if fingerprint not in reviewed:
             result.append(
-                dict(
-                    id=s.digest(fingerprint + due.isoformat()),
-                    fingerprint=fingerprint,
-                    title=charges[-1]["title"],
-                    category=charges[-1]["category"],
-                    amount=prices[-1],
-                    day=due.isoformat(),
-                    anchor=anchor,
-                    evidence=[dict(day=r["day"], amount=r["amount"]) for r in charges],
-                )
+                {
+                    "id": s.digest(fingerprint + due.isoformat()),
+                    "fingerprint": fingerprint,
+                    "title": charges[-1]["title"],
+                    "category": charges[-1]["category"],
+                    "amount": prices[-1],
+                    "day": due.isoformat(),
+                    "anchor": anchor,
+                    "evidence": [
+                        {"day": r["day"], "amount": r["amount"]} for r in charges
+                    ],
+                }
             )
     return result
 
@@ -132,14 +134,14 @@ def decide(req: Request, fingerprint: str, d: Choice):
             (n, match["fingerprint"], int(d.accept), s.now()),
         )
         if not d.accept:
-            return dict(accepted=False)
+            return {"accepted": False}
         pid = c.execute(
             """INSERT INTO plans(owner,kind,title,amount,day,anchor)
             VALUES(?,'subscription',?,?,?,?)""",
             (n, match["title"], match["amount"], match["day"], match["anchor"]),
         ).lastrowid
         event(c, n, "subscription.confirmed", pid)
-        return dict(accepted=True, id=pid)
+        return {"accepted": True, "id": pid}
 
 
 PERIOD = re.compile(
@@ -195,4 +197,9 @@ def parse_search(c, n, q, today):
         ):
             categories[normalize(category)] = category
     category = categories.get(normalize(term), "")
-    return dict(q="" if category else term, category=category, start=start, end=end)
+    return {
+        "q": "" if category else term,
+        "category": category,
+        "start": start,
+        "end": end,
+    }

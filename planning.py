@@ -38,12 +38,12 @@ def add(req: Request, d: Wallet):
     with s.db(True) as c:
         n = s.user(c, req)
         try:
-            return dict(
-                id=c.execute(
+            return {
+                "id": c.execute(
                     "INSERT INTO wallets(owner,title,opening) VALUES(?,?,?)",
                     (n, d.title, d.opening),
                 ).lastrowid
-            )
+            }
         except sqlite3.IntegrityError:
             s.error("Уже есть кошелёк с таким названием", 409)
 
@@ -79,7 +79,7 @@ def move(req: Request, d: Move):
             if accounts[d.src] < d.amount:
                 s.error("В кошельке недостаточно средств", 409)
             c.execute("INSERT INTO moves VALUES(?,?,?,?,?,?)", (*key, *terms, s.now()))
-        return dict(key=d.key)
+        return {"key": d.key}
 
 
 class Daily(Input):
@@ -107,7 +107,9 @@ def daily(req: Request, d: Daily):
             when = dt.date.fromisoformat(r["day"])
             while when < d.payday:
                 if when >= start or r["kind"] == "obligation":
-                    items.append(dict(title=r["title"], day=when, amount=r["amount"]))
+                    items.append(
+                        {"title": r["title"], "day": when, "amount": r["amount"]}
+                    )
                 if r["kind"] != "subscription":
                     break
                 year = when.year + when.month // 12
@@ -116,14 +118,14 @@ def daily(req: Request, d: Daily):
                     year, month, min(r["anchor"], calendar.monthrange(year, month)[1])
                 )
         free = balance - d.reserve - sum(r["amount"] for r in items)
-        return dict(
-            balance=balance,
-            reserve=d.reserve,
-            items=sorted(items, key=lambda r: r["day"]),
-            free=free,
-            days=days,
-            daily=max(0, free) // days,
-        )
+        return {
+            "balance": balance,
+            "reserve": d.reserve,
+            "items": sorted(items, key=lambda r: r["day"]),
+            "free": free,
+            "days": days,
+            "daily": max(0, free) // days,
+        }
 
 
 def signature(entry):
@@ -155,7 +157,7 @@ def undo(req: Request, batch: str, d: Undo):
         edited = [e for e in entries if signature(e) != e["signature"]]
         digest = s.digest(json.dumps([n, batch, entries], sort_keys=True))
         if not d.confirm:
-            return dict(confirm=digest, count=len(entries), edited=edited)
+            return {"confirm": digest, "count": len(entries), "edited": edited}
         if d.confirm != digest or (edited and not d.edits):
             s.error("Проверьте изменённые записи ещё раз", 409)
         if d.edits == "keep":
@@ -171,7 +173,7 @@ def undo(req: Request, batch: str, d: Undo):
         c.execute("DELETE FROM imports WHERE owner=? AND batch=?", (n, batch))
         c.execute("DELETE FROM batches WHERE name=? AND fingerprint=?", (n, batch))
         event(c, n, "journal.undo")
-        return dict(deleted=deleted)
+        return {"deleted": deleted}
 
 
 def existing_hold(c, n, d):
@@ -214,12 +216,16 @@ def hold(c, n, d, reason, ready):
 @router.get("/api/holds")
 def pending(req: Request):
     with s.db() as c:
-        return dict(
-            now=s.now(),
-            items=rows(
-                c,
-                "SELECT id,recipient,amount,note,ready,expires FROM holds WHERE owner=? AND state='waiting' AND expires>? ORDER BY ready",
-                s.user(c, req),
-                s.now(),
-            ),
+        now = s.now()
+        items = rows(
+            c,
+            """SELECT h.id,h.recipient,h.amount,h.note,h.ready,h.expires,
+              r.k IS NOT NULL AS is_return FROM holds h
+              LEFT JOIN transfer_returns r ON r.owner=h.owner AND r.k=h.k
+              WHERE h.owner=? AND h.state='waiting' AND h.expires>? ORDER BY h.ready""",
+            s.user(c, req),
+            now,
         )
+        for item in items:
+            item["is_return"] = bool(item["is_return"])
+        return {"now": now, "items": items}

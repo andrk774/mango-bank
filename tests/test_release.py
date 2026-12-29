@@ -1,29 +1,54 @@
 """Acceptance checks for the 0.2 preview, isolated from every real gateway."""
 
-from pathlib import Path
-import sys
-import sqlite3
-import uuid
-import os
-import tempfile
-import unittest
+import asyncio
 import json
-import threading
+import os
+import sqlite3
+import sys
+import tempfile
 import time
-import datetime as dt
-from types import SimpleNamespace
+import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import store as s
 import controls as ctl
-import main, settlement, payments, support, journal, recovery, manage
+import journal
+import main
+import manage
+import payments
+import recovery
+import settlement
+import store as s
 
 
 def uid():
     return str(uuid.uuid4())
+
+
+class WorkerRecovery(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_tick_is_logged_without_payload_and_worker_can_stop(self):
+        error = sqlite3.OperationalError("sensitive payment details")
+        with (
+            patch.object(asyncio, "to_thread", side_effect=[error, None]) as run,
+            patch.object(
+                asyncio, "sleep", side_effect=[None, asyncio.CancelledError]
+            ) as wait,
+            self.assertLogs("settlement", level="ERROR") as log,
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await settlement.worker()
+        self.assertEqual(run.await_count, 2)
+        run.assert_awaited_with(settlement.tick)
+        wait.assert_awaited_with(15)
+        self.assertEqual(len(log.output), 1)
+        self.assertIn("OperationalError", log.output[0])
+        self.assertNotIn(str(error), log.output[0])
 
 
 class Lab(unittest.TestCase):
@@ -34,18 +59,18 @@ class Lab(unittest.TestCase):
         self.enterContext(
             patch.dict(
                 os.environ,
-                dict(
-                    PAYMENT_MODE="test",
-                    ENABLE_LIVE_PAYMENTS="0",
-                    MANGO_ORIGIN="https://shop.example.org",
-                    YOOKASSA_SECRET_KEY="test_fake",
-                    YOOKASSA_SHOP_ID="501",
-                    TBANK_TERMINAL_KEY="",
-                    TBANK_PASSWORD="",
-                    BANK_SHOPS_JSON="",
-                    BANK_DISABLED_RULES="",
-                    BANK_SHOP_OWNER="",
-                ),
+                {
+                    "PAYMENT_MODE": "test",
+                    "ENABLE_LIVE_PAYMENTS": "0",
+                    "MANGO_ORIGIN": "https://shop.example.org",
+                    "YOOKASSA_SECRET_KEY": "test_fake",
+                    "YOOKASSA_SHOP_ID": "501",
+                    "TBANK_TERMINAL_KEY": "",
+                    "TBANK_PASSWORD": "",
+                    "BANK_SHOPS_JSON": "",
+                    "BANK_DISABLED_RULES": "",
+                    "BANK_SHOP_OWNER": "",
+                },
             )
         )
         s.setup()
@@ -75,13 +100,13 @@ class Lab(unittest.TestCase):
         return a.get("/api/desk").raise_for_status().json()
 
     def bill(self, test=False, client=None):
-        order = dict(
-            title="Заказ",
-            amount=4100,
-            gateway="yookassa" if test else "demo",
-            mode="test" if test else "demo",
-            key=uid(),
-        )
+        order = {
+            "title": "Заказ",
+            "amount": 4100,
+            "gateway": "yookassa" if test else "demo",
+            "mode": "test" if test else "demo",
+            "key": uid(),
+        }
         with patch.object(
             payments, "checkout", return_value=(uid(), "https://yoomoney.ru/test")
         ):
@@ -92,9 +117,17 @@ class Payments(Lab):
     def test_admin_read_revoke_clears_only_this_shops_rights(self):
         self.add("second", True)
         staff = self.add(
-            "staff", False, "read/owner", "issue/owner", "check/owner",
-            "export/owner", "finance/owner", "payroll/owner",
-            "read/second", "finance/second", "agent/payment",
+            "staff",
+            False,
+            "read/owner",
+            "issue/owner",
+            "check/owner",
+            "export/owner",
+            "finance/owner",
+            "payroll/owner",
+            "read/second",
+            "finance/second",
+            "agent/payment",
         )
         with s.db(True) as c:
             ctl.change(c, "staff", "read", "owner", False)
@@ -115,7 +148,9 @@ class Payments(Lab):
             # Old installations could retain dormant rights without read.
             c.execute("INSERT INTO grants VALUES('client','issue','owner')")
         self.post(self.a, "shop/grants", name="client", role="read", grant=True)
-        self.assertEqual(self.session("client").get("/api/state").json()["rights"], ["read"])
+        self.assertEqual(
+            self.session("client").get("/api/state").json()["rights"], ["read"]
+        )
         with s.db(True) as c:
             ctl.change(c, "client", "check", "owner")
             ctl.change(c, "client", "read", "owner")
@@ -133,7 +168,7 @@ class Payments(Lab):
         self.assertEqual(staff.get("/api/state").json()["bills"][0]["id"], bid)
         self.assertEqual(
             staff.post(
-                "/api/bills/" + bid + "/simulate", json=dict(result="paid")
+                "/api/bills/" + bid + "/simulate", json={"result": "paid"}
             ).status_code,
             403,
         )
@@ -151,44 +186,64 @@ class Payments(Lab):
 
     def test_identity_management_link(self):
         issuer = "https://id.example.org/realms/mango"
-        with patch.dict(os.environ, MANGO_ISSUER=issuer, MANGO_CLIENT_ID="mango-bank", MANGO_CLIENT_SECRET="placeholder"):
+        with patch.dict(
+            os.environ,
+            MANGO_ISSUER=issuer,
+            MANGO_CLIENT_ID="mango-bank",
+            MANGO_CLIENT_SECRET="placeholder",
+        ):
             self.assertIsNone(self.desk(self.a)["identity_sessions"])
             with s.db(True) as c:
-                c.execute("INSERT INTO links VALUES(?,?,?)",("owner",issuer,"user"))
-            self.assertEqual(self.desk(self.a)["identity_sessions"],issuer+"/account/#/account-security/device-activity")
+                c.execute("INSERT INTO links VALUES(?,?,?)", ("owner", issuer, "user"))
+            self.assertEqual(
+                self.desk(self.a)["identity_sessions"],
+                issuer + "/account/#/account-security/device-activity",
+            )
             self.assertIsNone(self.desk(self.b)["identity_sessions"])
 
     def test_long_repeat_series(self):
         for _ in range(12):
             self.bill(True)
         with s.db() as c:
-            self.assertEqual(c.execute("SELECT count(*) FROM flags WHERE rule='retry'").fetchone()[0],1)
-            self.assertEqual(c.execute("SELECT count(*) FROM bills WHERE status='pending'").fetchone()[0],12)
+            self.assertEqual(
+                c.execute("SELECT count(*) FROM flags WHERE rule='retry'").fetchone()[
+                    0
+                ],
+                1,
+            )
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM bills WHERE status='pending'"
+                ).fetchone()[0],
+                12,
+            )
 
     def test_provider_metrics(self):
-        ops = self.add("control", False,"ops")
+        ops = self.add("control", False, "ops")
         b = self.bill(True)
-        with patch.object(payments, "reconcile", side_effect=[TimeoutError(),"paid"]):
-            self.assertEqual(self.a.post("/api/bills/"+b+"/check",json={}).status_code,502)
-            self.post(self.a,"bills/"+b+"/check")
-        m=self.desk(ops)["admin"]["metrics"]
-        self.assertEqual(len(m),1)
-        self.assertEqual((m[0]["calls"],m[0]["errors"]),(2,1))
-        self.assertGreaterEqual(m[0]["peak_ms"],m[0]["average_ms"])
-        self.assertNotIn("owner",str(m))
-        self.assertNotIn(b,str(m))
+        with patch.object(payments, "reconcile", side_effect=[TimeoutError(), "paid"]):
+            self.assertEqual(
+                self.a.post("/api/bills/" + b + "/check", json={}).status_code, 502
+            )
+            self.post(self.a, "bills/" + b + "/check")
+        m = self.desk(ops)["admin"]["metrics"]
+        self.assertEqual(len(m), 1)
+        self.assertEqual((m[0]["calls"], m[0]["errors"]), (2, 1))
+        self.assertGreaterEqual(m[0]["peak_ms"], m[0]["average_ms"])
+        self.assertNotIn("owner", str(m))
+        self.assertNotIn(b, str(m))
         self.assertIsNone(self.desk(self.b)["admin"])
         with s.db(True) as c:
             c.execute("UPDATE gateway_metrics SET hour=hour-24")
         settlement.tick()
-        self.assertEqual(self.desk(ops)["admin"]["metrics"],[])
+        self.assertEqual(self.desk(ops)["admin"]["metrics"], [])
 
     def test_foreign_shop(self):
         other = self.add("other", True)
         self.assertEqual(self.a.get("/api/state").json()["gateways"], {"demo": "demo"})
         os.environ["BANK_SHOPS_JSON"] = json.dumps(
             {
-                n: dict(YOOKASSA_SHOP_ID=k, YOOKASSA_SECRET_KEY="test_x")
+                n: {"YOOKASSA_SHOP_ID": k, "YOOKASSA_SECRET_KEY": "test_x"}
                 for n, k in [("owner", "501"), ("other", "777")]
             }
         )
@@ -237,21 +292,23 @@ class Payments(Lab):
                 self.assertRaises(ValueError, manage.run)
 
     def test_provider_refund_validation(self):
-        b = dict(gateway="yookassa", id="abc", amount=100, remote="id")
-        obj = dict(
-            test=True,
-            metadata=dict(order_id="abc"),
-            recipient=dict(account_id=2),
-            amount=dict(value="1.00", currency="RUB"),
-            id="id",
-            paid=True,
-            status="succeeded",
-        )
+        b = {"gateway": "yookassa", "id": "abc", "amount": 100, "remote": "id"}
+        obj = {
+            "test": True,
+            "metadata": {"order_id": "abc"},
+            "recipient": {"account_id": 2},
+            "amount": {"value": "1.00", "currency": "RUB"},
+            "id": "id",
+            "paid": True,
+            "status": "succeeded",
+        }
         for val in ("2.00", "-0.01", "garbage", "0.1"):
             with patch.object(
                 payments,
                 "call",
-                return_value=dict(obj, refunded_amount=dict(value=val, currency="RUB")),
+                return_value=dict(
+                    obj, refunded_amount={"value": val, "currency": "RUB"}
+                ),
             ):
                 self.assertRaises(
                     payments.Unverified,
@@ -261,7 +318,7 @@ class Payments(Lab):
                 )
 
     def test_paid_after_timeout_one_worker(self):
-        b = self.bill(True)
+        self.bill(True)
         with s.db(True) as c:
             c.execute("UPDATE checks SET due=1")
         with patch.object(payments, "reconcile", side_effect=TimeoutError()) as call:
@@ -278,9 +335,10 @@ class Payments(Lab):
             time.sleep(0.15)
             return "paid"
 
-        with patch.object(
-            payments, "reconcile", side_effect=respond
-        ) as call, ThreadPoolExecutor(2) as pool:
+        with (
+            patch.object(payments, "reconcile", side_effect=respond) as call,
+            ThreadPoolExecutor(2) as pool,
+        ):
             list(pool.map(lambda _: settlement.tick(), range(2)))
             self.assertEqual(call.call_count, 1)
         summary = self.desk(self.a)["shop"]
@@ -293,21 +351,21 @@ class Payments(Lab):
 
     def test_transitions(self):
         b = self.bill(True)
-        legal = dict(
-            unknown={"pending", "paid", "cancelled", "partial_refund", "refunded"},
-            pending={"paid", "cancelled", "partial_refund", "refunded"},
-            paid={"partial_refund", "refunded"},
-            partial_refund={"refunded"},
-            cancelled=set(),
-            refunded=set(),
-        )
-        for old in legal:
+        legal = {
+            "unknown": {"pending", "paid", "cancelled", "partial_refund", "refunded"},
+            "pending": {"paid", "cancelled", "partial_refund", "refunded"},
+            "paid": {"partial_refund", "refunded"},
+            "partial_refund": {"refunded"},
+            "cancelled": set(),
+            "refunded": set(),
+        }
+        for old, allowed in legal.items():
             for target in list(legal)[1:]:
                 with s.db(True) as c:
                     c.execute("UPDATE bills SET status=?", (old,))
                 with patch.object(payments, "reconcile", return_value=target):
                     r = self.a.post("/api/bills/" + b + "/check", json={})
-                ok = target in legal[old] or target == old
+                ok = target in allowed or target == old
                 self.assertEqual(r.status_code, 200 if ok else 409, (old, target))
                 self.assertEqual(
                     self.a.get("/api/bills/" + b).json()["status"],
@@ -322,14 +380,14 @@ class Payments(Lab):
             remote = c.execute("SELECT remote FROM bills WHERE id=?", (b,)).fetchone()[
                 0
             ]
-        line = dict(
-            order=b,
-            remote=remote,
-            shop="501",
-            currency="RUB",
-            status="pending",
-            amount=4100,
-        )
+        line = {
+            "order": b,
+            "remote": remote,
+            "shop": "501",
+            "currency": "RUB",
+            "status": "pending",
+            "amount": 4100,
+        }
 
         def compare(v):
             return self.post(
@@ -348,9 +406,11 @@ class Payments(Lab):
         f = d["signals"][0]
         self.assertEqual(f["version"], 1)
         self.assertTrue(self.a.get("/api/risk/1/replay").json()["match"])
-        self.assertFalse(settlement.evaluate("retry", 1, dict(repetitions=2, window=5)))
+        self.assertFalse(
+            settlement.evaluate("retry", 1, {"repetitions": 2, "window": 5})
+        )
         self.assertTrue(
-            settlement.evaluate("amount", 1, dict(new=200000, previous=10000))
+            settlement.evaluate("amount", 1, {"new": 200000, "previous": 10000})
         )
         self.post(self.a, "risk/" + str(f["id"]), reason="dismiss")
         self.assertEqual(
@@ -370,7 +430,13 @@ class Payments(Lab):
             )
 
     def test_checkout_race_and_load(self):
-        req = dict(title="test", key=uid(), mode="test", amount=100, gateway="yookassa")
+        req = {
+            "title": "test",
+            "key": uid(),
+            "mode": "test",
+            "amount": 100,
+            "gateway": "yookassa",
+        }
 
         def checkout(*args):
             time.sleep(0.05)
@@ -385,14 +451,13 @@ class Payments(Lab):
             self.assertEqual(r.status_code, 200, r.text[:100])
             return r.elapsed.total_seconds()
 
-        with patch.object(
-            payments, "checkout", side_effect=checkout
-        ) as chk, ThreadPoolExecutor(6) as pool:
+        with (
+            patch.object(payments, "checkout", side_effect=checkout) as chk,
+            ThreadPoolExecutor(6) as pool,
+        ):
             timings = sorted(pool.map(work, range(48)))
             self.assertEqual(chk.call_count, 1)
-        print(
-            "48 requests / 6 clients, p95 %.3fs max %.3fs" % (timings[45], timings[-1])
-        )
+        print(f"48 requests / 6 clients, p95 {timings[45]:.3f}s max {timings[-1]:.3f}s")
         self.assertEqual(
             self.a.post("/api/bills", json=dict(req, amount=101)).status_code, 409
         )
@@ -423,21 +488,21 @@ class Finance(Lab):
         self.assertEqual(
             self.a.post(
                 "/api/import",
-                json=dict(text=raw + b + c, confirm=preview["fingerprint"]),
+                json={"text": raw + b + c, "confirm": preview["fingerprint"]},
             ).status_code,
             409,
         )
         self.assertEqual(load(b + c, "skip")["imported"], 1)
         self.assertEqual(load(b + b, "keep")["imported"], 2)
         self.assertEqual(
-            self.a.post("/api/import", json=dict(text=raw + a + "xx")).json()["detail"],
+            self.a.post("/api/import", json={"text": raw + a + "xx"}).json()["detail"],
             "Строка 3. Нужно четыре поля с разделителем ;",
         )
         self.assertEqual(
             self.a.get("/api/state?month=2026-01").json()["totals"]["spent"], 105
         )
         amounts = self.a.get("/api/state?month=2026-02").json()["totals"]
-        self.assertEqual(amounts, dict(income=12, spent=630, count=4))
+        self.assertEqual(amounts, {"income": 12, "spent": 630, "count": 4})
         r = self.a.get("/api/report?month=2026-02&category=Кафе").json()
         self.assertEqual(sum(e["amount"] for e in r["items"]), -630)
         self.assertEqual(
@@ -448,22 +513,38 @@ class Finance(Lab):
 
     def test_plan_without_spending(self):
         m = main.today()[:7]
-        self.post(self.a,"budgets",month=m,category="Спорт", amount=4000)
-        data=self.a.get("/api/report?month="+m).raise_for_status().json()
-        g,=data["groups"]
-        self.assertEqual([g[k] for k in ("budget","income","spent","count","estimate")],[4000,0,0,0,0])
-        self.assertFalse(self.b.get("/api/report?month="+m).json()["groups"])
-        self.assertIn(main.today(),self.a.get("/api/export?month="+m).headers["content-disposition"])
+        self.post(self.a, "budgets", month=m, category="Спорт", amount=4000)
+        data = self.a.get("/api/report?month=" + m).raise_for_status().json()
+        (g,) = data["groups"]
+        self.assertEqual(
+            [g[k] for k in ("budget", "income", "spent", "count", "estimate")],
+            [4000, 0, 0, 0, 0],
+        )
+        self.assertFalse(self.b.get("/api/report?month=" + m).json()["groups"])
+        self.assertIn(
+            main.today(),
+            self.a.get("/api/export?month=" + m).headers["content-disposition"],
+        )
 
     def test_csv_line_numbers(self):
-        self.post(self.a,"entries",day="2026-01-01",title="Чай",amount=-100,category="Кафе")
-        head="date;description;amount;category\n\n"
-        data=self.post(self.a,"import",text=head+"2026-01-01;Чай;-1;Кафе\n")
-        self.assertEqual(data["duplicates"][0]["line"],3)
-        for row,reason in [("2026-02-30;Чай;-1;Кафе","дата"),("2026-01-01;Чай;1.222;Кафе","сумму")]:
-            result=self.a.post("/api/import",json=dict(text=head+row))
-            self.assertEqual(result.status_code,400)
-            self.assertIn(reason,result.json()["detail"])
+        self.post(
+            self.a,
+            "entries",
+            day="2026-01-01",
+            title="Чай",
+            amount=-100,
+            category="Кафе",
+        )
+        head = "date;description;amount;category\n\n"
+        data = self.post(self.a, "import", text=head + "2026-01-01;Чай;-1;Кафе\n")
+        self.assertEqual(data["duplicates"][0]["line"], 3)
+        for row, reason in [
+            ("2026-02-30;Чай;-1;Кафе", "дата"),
+            ("2026-01-01;Чай;1.222;Кафе", "сумму"),
+        ]:
+            result = self.a.post("/api/import", json={"text": head + row})
+            self.assertEqual(result.status_code, 400)
+            self.assertIn(reason, result.json()["detail"])
 
     def test_interrupted_pair(self):
         with s.db(True) as c:
@@ -477,15 +558,18 @@ class Finance(Lab):
             totals = recovery.integrity(c)
             self.assertEqual(
                 totals,
-                dict(
-                    ledger=(2, 20000000), entries=(0, 0), budgets=(0, 0), bills=(0, 0)
-                ),
+                {
+                    "ledger": (2, 20000000),
+                    "entries": (0, 0),
+                    "budgets": (0, 0),
+                    "bills": (0, 0),
+                },
             )
 
     def test_local_suggestion(self):
         history = [
-            dict(title="Лавка 21", category="Продукты"),
-            dict(title="Электроавтобус 12", category="Транспорт"),
+            {"title": "Лавка 21", "category": "Продукты"},
+            {"title": "Электроавтобус 12", "category": "Транспорт"},
         ]
         cases = [
             ("Лавка 30", "Продукты"),
@@ -581,7 +665,7 @@ class Features(Lab):
         self.assertEqual(
             agent.post(
                 "/api/" + path + "/route",
-                json=dict(topic="payment", agent="agent", revision=0),
+                json={"topic": "payment", "agent": "agent", "revision": 0},
             ).status_code,
             409,
         )
@@ -593,7 +677,7 @@ class Features(Lab):
         self.assertEqual(self.b.get("/api/" + path).status_code, 404)
         self.assertEqual(
             self.b.post(
-                "/api/support", json=dict(topic="payment", bill=b, body="help")
+                "/api/support", json={"topic": "payment", "bill": b, "body": "help"}
             ).status_code,
             404,
         )
@@ -626,7 +710,7 @@ class Features(Lab):
         slot = (s.now() // 1800 + 1) * 1800
         self.post(self.a, "schedule", at=slot)
         self.assertEqual(
-            self.b.post("/api/schedule", json=dict(at=slot)).status_code, 409
+            self.b.post("/api/schedule", json={"at": slot}).status_code, 409
         )
         settlement.tick()
         settlement.tick()
@@ -679,7 +763,7 @@ class Features(Lab):
         self.assertEqual(len(self.desk(hr)["applications"]), 1)
         self.assertEqual(
             other.post(
-                "/api/" + path, json=dict(action="invite", applicant="client")
+                "/api/" + path, json={"action": "invite", "applicant": "client"}
             ).status_code,
             403,
         )
@@ -688,7 +772,7 @@ class Features(Lab):
         self.assertFalse(self.desk(hr)["applications"])
         self.post(hr, path, action="archive")
         self.assertEqual(
-            self.a.post("/api/" + path, json=dict(action="apply")).status_code, 409
+            self.a.post("/api/" + path, json={"action": "apply"}).status_code, 409
         )
         before = self.b.get("/api/state").json()
         for l, v in [("csv", 1), ("payment", 1), ("budget", 0), ("handover", 0)]:
@@ -719,7 +803,7 @@ class Features(Lab):
         self.post(op, "incident/" + str(tid), action="handover")
         self.assertEqual(
             op.post(
-                "/api/incident/" + str(tid), json=dict(action="retested")
+                "/api/incident/" + str(tid), json={"action": "retested"}
             ).status_code,
             403,
         )
@@ -847,27 +931,27 @@ class Features(Lab):
         self.assertEqual(
             self.b.post(
                 "/api/jobs",
-                json=dict(
-                    role="Developer",
-                    team="Mango",
-                    city="Москва",
-                    format="Офис",
-                    experience="Без опыта",
-                    intern=False,
-                ),
+                json={
+                    "role": "Developer",
+                    "team": "Mango",
+                    "city": "Москва",
+                    "format": "Офис",
+                    "experience": "Без опыта",
+                    "intern": False,
+                },
             ).status_code,
             403,
         )
         self.assertEqual(
             self.b.post(
                 "/api/incident",
-                json=dict(
-                    area="import",
-                    scenario="delay",
-                    owner="owner",
-                    backup="client",
-                    due=s.now() + 120,
-                ),
+                json={
+                    "area": "import",
+                    "scenario": "delay",
+                    "owner": "owner",
+                    "backup": "client",
+                    "due": s.now() + 120,
+                },
             ).status_code,
             403,
         )

@@ -27,7 +27,7 @@ def ticket(c, n, tid):
 
 def message(c, tid, n, channel, text):
     if channel != "system" and re.search(
-        r"(?:\d[ -]?){13,19}|password\s*[:=]|пароль\s*[:=]", text, re.I
+        r"(?:\d[ -]?){13,19}|password\s*[:=]|пароль\s*[:=]", text, re.IGNORECASE
     ):
         s.error("Не отправляйте реквизиты и пароли")
     c.execute(
@@ -39,10 +39,10 @@ def message(c, tid, n, channel, text):
 def queue(c, n):
     lead = has(c, n, "lead")
     teams = [t for t in sorted(TEAMS) if has(c, n, "agent", t)]
-    return dict(
-        teams=teams,
-        mine=rows(c, "SELECT * FROM tickets WHERE client=? ORDER BY id DESC", n),
-        queue=rows(
+    return {
+        "teams": teams,
+        "mine": rows(c, "SELECT * FROM tickets WHERE client=? ORDER BY id DESC", n),
+        "queue": rows(
             c,
             """SELECT id,topic,assignee,created,due,revision,(SELECT agent FROM reserves WHERE ticket=t.id) standby FROM tickets t WHERE closed IS NULL
         AND (? OR EXISTS(SELECT 1 FROM grants g WHERE g.role='agent' AND g.scope=t.topic AND g.name=? AND (t.assignee IS NULL OR t.assignee=?))) ORDER BY due""",
@@ -50,12 +50,12 @@ def queue(c, n):
             n,
             n,
         ),
-        agents=(
+        "agents": (
             rows(c, "SELECT name,scope FROM grants WHERE role='agent' ORDER BY name")
             if teams or lead
             else []
         ),
-    )
+    }
 
 
 class New(Input):
@@ -88,7 +88,7 @@ def create(req: Request, d: New):
             ).lastrowid
         )
         message(c, tid, n, "web", d.body)
-        return dict(id=tid)
+        return {"id": tid}
 
 
 def draft(topic, status):
@@ -326,4 +326,4 @@ def merge(req: Request, tid: int, d: Merge):
         c.execute("INSERT INTO merges VALUES(?,?)", (d.source, tid))
         message(c, tid, n, "system", "Объединено с обращением № " + str(d.source))
         event(c, n, "support.merge", str(d.source) + "/" + str(tid))
-        return dict(id=tid)
+        return {"id": tid}

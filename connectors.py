@@ -5,11 +5,13 @@ import json
 import os
 import re
 import uuid
+
 from fastapi import APIRouter, Request
 from pydantic import Field
-from controls import Input
+
 import payments
 import store as s
+from controls import Input
 
 router = APIRouter()
 
@@ -27,7 +29,7 @@ def partner(c, req):
     try:
         options = json.loads(os.getenv("BANK_PARTNERS_JSON") or "[]")
         if not isinstance(options, list):
-            raise ValueError
+            raise TypeError
         keys = set()
         match = None
         for item in options:

@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
+
 from test_release import Lab, uid
 
 import recovery
@@ -17,10 +18,12 @@ class Practice(Lab):
         baseline = self.checkup()
         self.assertEqual(baseline, self.checkup())
         score = baseline["score"]
-        self.assertEqual(baseline["baseline"], dict(tp=4, fp=3, fn=2, tn=3))
-        self.assertEqual(score, dict(tp=6, fp=3, fn=0, tn=3))
-        self.assertEqual(baseline["unreported_score"], dict(tp=5, fp=3, fn=1, tn=3))
-        self.assertEqual(baseline["risk_score"], dict(tp=6, fp=0, fn=0, tn=6))
+        self.assertEqual(baseline["baseline"], {"tp": 4, "fp": 3, "fn": 2, "tn": 3})
+        self.assertEqual(score, {"tp": 6, "fp": 3, "fn": 0, "tn": 3})
+        self.assertEqual(
+            baseline["unreported_score"], {"tp": 5, "fp": 3, "fn": 1, "tn": 3}
+        )
+        self.assertEqual(baseline["risk_score"], {"tp": 6, "fp": 0, "fn": 0, "tn": 6})
         self.assertEqual(len(baseline["risk_rules"]), 3)
         self.assertTrue(
             all(
@@ -31,7 +34,11 @@ class Practice(Lab):
         self.assertEqual(sum(score.values()), len(baseline["examples"]))
         self.assertEqual(len(baseline["rules"]), 3)
         item = baseline["examples"][0]
-        vote = dict(version=baseline["version"], sample=item["id"], decision="pause")
+        vote = {
+            "version": baseline["version"],
+            "sample": item["id"],
+            "decision": "pause",
+        }
         self.post(self.a, "validation/review", **vote)
         self.post(self.a, "validation/review", **vote)
         self.assertEqual(self.checkup()["examples"][0]["decision"], "pause")
@@ -105,13 +112,12 @@ class Practice(Lab):
             original(c)
             c.execute("UPDATE bills SET status='paid'")
 
-        with patch.object(recovery, "sanitize", damaged):
-            with self.assertRaises(ValueError):
-                recovery.restore(s.HOME / "bank.db", s.HOME / "broken")
+        with patch.object(recovery, "sanitize", damaged), self.assertRaises(ValueError):
+            recovery.restore(s.HOME / "bank.db", s.HOME / "broken")
         self.assertFalse((s.HOME / "broken").exists())
 
     def test_parallel_replay_and_conflict(self):
-        order = dict(recipient="client", amount=3501, key=uid())
+        order = {"recipient": "client", "amount": 3501, "key": uid()}
         preview = self.post(self.a, "transfer/preview", **order)
         self.assertEqual(preview["after"], 10000000 - 3501)
         order["expected"] = preview["expected"]
@@ -130,22 +136,22 @@ class Practice(Lab):
             self.assertEqual(guard.spent(c, "owner"), 3501)
 
     def test_old_preview_with_changed_balance_and_pending_hold(self):
-        order = dict(recipient="client", amount=1000, key=uid())
+        order = {"recipient": "client", "amount": 1000, "key": uid()}
         preview = self.post(self.a, "transfer/preview", **order)
-        self.post(self.a, "transfer", **(order | dict(amount=1500, key=uid())))
+        self.post(self.a, "transfer", **(order | {"amount": 1500, "key": uid()}))
         self.assertEqual(
             self.a.post(
-                "/api/transfer", json=order | dict(expected=preview["expected"])
+                "/api/transfer", json=order | {"expected": preview["expected"]}
             ).status_code,
             409,
         )
-        big = dict(recipient="client", amount=guard.LARGE, key=uid())
+        big = {"recipient": "client", "amount": guard.LARGE, "key": uid()}
         big["expected"] = self.post(self.a, "transfer/preview", **big)["expected"]
         waiting = self.post(self.a, "transfer", **big)
-        self.post(self.a, "transfer", **(order | dict(amount=1100, key=uid())))
+        self.post(self.a, "transfer", **(order | {"amount": 1100, "key": uid()}))
         self.assertEqual(self.post(self.a, "transfer", **big), waiting)
         self.assertEqual(
-            self.a.post("/api/transfer", json=big | dict(note="Иная цель")).status_code,
+            self.a.post("/api/transfer", json=big | {"note": "Иная цель"}).status_code,
             409,
         )
 
@@ -164,7 +170,7 @@ class Practice(Lab):
         )
 
     def test_request_clarification_before_changing_a_role(self):
-        obj = dict(title="Специалист", source="https://hh.ru/vacancy/12345")
+        obj = {"title": "Специалист", "source": "https://hh.ru/vacancy/12345"}
         item = self.post(self.a, "validation/roles", **obj)
         self.assertFalse(self.checkup(self.b)["roles"])
         url = "validation/roles/" + str(item["id"])
@@ -197,7 +203,7 @@ class Practice(Lab):
         )
 
     def test_one_decision_for_preview_and_submission(self):
-        order = dict(recipient="client", amount=guard.LARGE, key=uid())
+        order = {"recipient": "client", "amount": guard.LARGE, "key": uid()}
         order["expected"] = self.post(self.a, "transfer/preview", **order)["expected"]
         with patch.object(guard, "pause", wraps=guard.pause) as decisions:
             self.assertIn("hold", self.post(self.a, "transfer", **order))
@@ -205,7 +211,7 @@ class Practice(Lab):
         helper = self.add("helper")
         self.post(self.a, "guardian", helper="helper")
         self.post(helper, "helper/owner", action="accept")
-        small = dict(recipient="client", amount=10, key=uid())
+        small = {"recipient": "client", "amount": 10, "key": uid()}
         small["expected"] = self.post(self.a, "transfer/preview", **small)["expected"]
         with patch.object(guard, "need_helper", side_effect=["helper", None]) as check:
             self.assertIn("pending", self.post(self.a, "transfer", **small))

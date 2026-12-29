@@ -1,25 +1,26 @@
 """Linux Chromium, throwaway user data and desktop integration under a temporary HOME."""
 
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 with tempfile.TemporaryDirectory() as tmp:
-    env = dict(
-        PATH=os.environ["PATH"],
-        HOME=tmp,
-        BANK_HOME=tmp + "/demo",
-        PAYMENT_MODE="offline",
-        XDG_CONFIG_HOME=tmp + "/config",
-        XDG_DATA_HOME=tmp + "/data",
-        XDG_CACHE_HOME=tmp + "/cache",
-    )
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": tmp,
+        "BANK_HOME": tmp + "/demo",
+        "PAYMENT_MODE": "offline",
+        "XDG_CONFIG_HOME": tmp + "/config",
+        "XDG_DATA_HOME": tmp + "/data",
+        "XDG_CACHE_HOME": tmp + "/cache",
+    }
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

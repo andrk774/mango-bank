@@ -51,21 +51,21 @@ def members(req: Request):
             if role in ctl.RIGHTS:
                 matrix.setdefault(
                     name,
-                    dict(
-                        rights=[],
-                        expires=expires,
-                        ceiling=ceiling,
-                        usage={"check": None, "export": None},
-                        tasks=[],
-                    ),
+                    {
+                        "rights": [],
+                        "expires": expires,
+                        "ceiling": ceiling,
+                        "usage": {"check": None, "export": None},
+                        "tasks": [],
+                    },
                 )["rights"].append(role)
         for name, role, at in c.execute(
             "SELECT name,role,at FROM shop_usage WHERE owner=?", (shop,)
         ):
             if name in matrix:
                 matrix[name]["usage"][role] = at
-        for name in matrix:
-            matrix[name]["tasks"] = assignments(c, shop, name)
+        for name, member in matrix.items():
+            member["tasks"] = assignments(c, shop, name)
         return matrix
 
 
@@ -124,12 +124,12 @@ def profile(req: Request, d: Profile):
         pending = assignments(c, shop, d.name) if "check" in before - after else []
         token = s.digest(str((shop, d.name, d.profile, sorted(before), pending)))
         if not d.confirm:
-            return dict(
-                add=sorted(after - before),
-                remove=sorted(before - after),
-                tasks=pending,
-                confirm=token,
-            )
+            return {
+                "add": sorted(after - before),
+                "remove": sorted(before - after),
+                "tasks": pending,
+                "confirm": token,
+            }
         if token != d.confirm:
             s.error("Список прав или дел изменился. Повторите проверку.", 409)
         for role in before - after:

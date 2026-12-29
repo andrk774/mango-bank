@@ -103,7 +103,10 @@ def run():
         raise ValueError("Нет рабочей базы")
     s.setup()
     if args.mode in ("demo", "practice"):
-        if args.mode == "practice" and os.getenv("PAYMENT_MODE", "offline") != "offline":
+        if (
+            args.mode == "practice"
+            and os.getenv("PAYMENT_MODE", "offline") != "offline"
+        ):
             raise ValueError("Практикум доступен только при PAYMENT_MODE=offline")
         users = demo()
         if args.mode == "practice":

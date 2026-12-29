@@ -1,8 +1,8 @@
 """Isolated household scope, period and revocation checks."""
 
-from test_release import Lab, uid
-import store as s
 from unittest.mock import patch
+
+from test_release import Lab, uid
 
 
 class Scopes(Lab):
@@ -10,9 +10,13 @@ class Scopes(Lab):
         super().setUp()
         self.path = "families/" + self.post(self.a, "families", title="Бюджет")["id"]
         self.url = "/api/" + self.path
-        self.tx = dict(
-            day="2026-06-01", amount=150, title="Молоко", category="Продукты", key=uid()
-        )
+        self.tx = {
+            "day": "2026-06-01",
+            "amount": 150,
+            "title": "Молоко",
+            "category": "Продукты",
+            "key": uid(),
+        }
 
     def ask(self, action="accept", **kw):
         inv = self.post(self.a, self.path + "/invite", login="client", **kw)
@@ -32,7 +36,7 @@ class Scopes(Lab):
             audience=self.a.get(self.url).json()["audience"],
             **dict(self.tx, key=uid(), day="2025-10-01", title="Закрытая", amount=555),
         )
-        opt = dict(since="2026-01-01", read_only=True, until="2028-01-01")
+        opt = {"since": "2026-01-01", "read_only": True, "until": "2028-01-01"}
         self.assertEqual(
             self.post(self.a, self.path + "/visibility", login="client", **opt)[
                 "count"
@@ -77,7 +81,7 @@ class Scopes(Lab):
         self.post(self.a, self.path + "/archive")
         self.assertEqual(
             self.session("third")
-            .post("/api/families/invitations/" + inv["id"], json=dict(action="accept"))
+            .post("/api/families/invitations/" + inv["id"], json={"action": "accept"})
             .status_code,
             404,
         )
@@ -100,7 +104,7 @@ class Scopes(Lab):
         self.assertNotIn("Молоко", self.a.get(self.url).text)
         self.ask("block")
         self.assertEqual(
-            self.a.post(self.url + "/invite", json=dict(login="client")).status_code,
+            self.a.post(self.url + "/invite", json={"login": "client"}).status_code,
             409,
         )
         self.assertEqual(self.b.get("/api/families").json()["invites"], [])
@@ -124,12 +128,12 @@ class Scopes(Lab):
             **dict(self.tx, key=uid()),
         )
         filtered = self.a.get(
-            self.url, params=dict(author="Участник", category="Продукты")
+            self.url, params={"author": "Участник", "category": "Продукты"}
         ).json()
         self.assertEqual(filtered["balance"], 150)
         self.assertEqual(
             self.a.get(
-                self.url, params=dict(author="Участник", category="Кафе")
+                self.url, params={"author": "Участник", "category": "Кафе"}
             ).json()["balance"],
             0,
         )
@@ -147,7 +151,7 @@ class Scopes(Lab):
         self.assertEqual(self.a.get(self.url).json()["owner"], "owner")
         self.assertEqual(
             self.a.post(
-                self.url + "/handover", json=dict(action="accept", invitation=inv)
+                self.url + "/handover", json={"action": "accept", "invitation": inv}
             ).status_code,
             404,
         )
@@ -158,9 +162,9 @@ class Scopes(Lab):
 
     def test_no_handover_to_guest_or_second_owner(self):
         inv = self.ask(read_only=True)
-        req = dict(action="offer", invitation=inv)
+        req = {"action": "offer", "invitation": inv}
         self.assertEqual(self.a.post(self.url + "/handover", json=req).status_code, 409)
-        self.post(self.b, self.path + "/leave")
+        self.assertEqual(self.b.post(self.url + "/leave").status_code, 200)
         req["invitation"] = self.ask()
         self.post(self.a, self.path + "/handover", **req)
         self.post(self.b, "families", title="Свой")

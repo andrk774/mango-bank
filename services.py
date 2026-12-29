@@ -12,6 +12,7 @@ import personal
 import settlement
 import store as s
 import support
+import transfer_schedules
 from controls import Input, event, has, require, rows, session_list, shop, track
 
 router = APIRouter()
@@ -24,6 +25,7 @@ MEETING_RETENTION = 3600
 def maintenance(c):
     now = s.now()
     personal.reminders(c)
+    transfer_schedules.run_due(c)
     c.execute("DELETE FROM gateway_metrics WHERE hour<?", (now // 3600 - 23,))
     cutoff = now - 90 * 86400
     # Both ends of a merge reference tickets without ON DELETE CASCADE.
@@ -67,32 +69,32 @@ def maintenance(c):
 
 
 def operations(c):
-    return dict(
-        metrics=rows(
+    return {
+        "metrics": rows(
             c,
             """SELECT gateway,mode,sum(calls) calls,sum(errors) errors,
             sum(total_ms)/sum(calls) average_ms,max(peak_ms) peak_ms
             FROM gateway_metrics WHERE hour>=? GROUP BY gateway,mode""",
             s.now() // 3600 - 23,
         ),
-        incidents=rows(c, "SELECT * FROM incidents ORDER BY id DESC LIMIT 100"),
-        ops=rows(c, "SELECT name FROM grants WHERE role='ops'"),
-        vendors=rows(c, "SELECT * FROM vendors ORDER BY gateway"),
-        stats=rows(
+        "incidents": rows(c, "SELECT * FROM incidents ORDER BY id DESC LIMIT 100"),
+        "ops": rows(c, "SELECT name FROM grants WHERE role='ops'"),
+        "vendors": rows(c, "SELECT * FROM vendors ORDER BY gateway"),
+        "stats": rows(
             c,
             """SELECT variant,event,count(*) count FROM stats GROUP BY variant,event
             UNION ALL SELECT variant,event||'.clicks',sum(hits) FROM measures GROUP BY variant,event
             UNION ALL SELECT a.variant,'guide_then_import',count(*) FROM stats a JOIN stats b USING(anonymous)
             WHERE a.event='guide' AND b.event='import' AND b.rowid>a.rowid GROUP BY a.variant""",
         ),
-        logs=rows(c, "SELECT * FROM audit ORDER BY id DESC LIMIT 100"),
-        alerts=rows(c, "SELECT * FROM alerts ORDER BY id DESC LIMIT 100"),
-    )
+        "logs": rows(c, "SELECT * FROM audit ORDER BY id DESC LIMIT 100"),
+        "alerts": rows(c, "SELECT * FROM alerts ORDER BY id DESC LIMIT 100"),
+    }
 
 
 @router.get("/api/desk")
 def desk(req: Request, day: dt.date | None = None):
-    day = day or dt.datetime.now(dt.timezone.utc).date()
+    day = day or dt.datetime.now(dt.UTC).date()
     with s.db() as c:
         n = s.user(c, req)
         p, caps = shop(c, n, req=req)
@@ -166,7 +168,7 @@ def desk(req: Request, day: dt.date | None = None):
 
 @router.get("/api/shop.csv")
 def export(req: Request, day: dt.date):
-    start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.timezone.utc).timestamp())
+    start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.UTC).timestamp())
     with s.db(True) as c:
         n = s.user(c, req)
         p, _ = shop(c, n, "export", req=req)
@@ -184,7 +186,7 @@ def export(req: Request, day: dt.date):
                     gateway,
                     mode,
                     "'" + store,
-                    dt.datetime.fromtimestamp(when, dt.timezone.utc).isoformat(),
+                    dt.datetime.fromtimestamp(when, dt.UTC).isoformat(),
                     total,
                 ]
             )

@@ -5,8 +5,8 @@ import datetime as dt
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from controls import Input, event, rows, shop
 import store as s
+from controls import Input, event, rows, shop
 
 router = APIRouter()
 
@@ -64,7 +64,7 @@ def save(c, b, n, d, *, part=False):
 
 def info(c, b, caps):
     if "finance" not in caps:
-        return dict(payout=None, difference=None)
+        return {"payout": None, "difference": None}
     bid = b["id"]
     direct = c.execute(
         """SELECT coalesce(sum(e.amount),0) FROM expense_tags t JOIN expenses e ON e.id=t.expense
@@ -74,9 +74,14 @@ def info(c, b, caps):
     p = c.execute(
         "SELECT amount,fee,held,rate FROM payout_state WHERE bill=?", (bid,)
     ).fetchone()
-    result = dict(
-        payout=None, difference=None, direct=direct, margin=None, versions=[], parts=[]
-    )
+    result = {
+        "payout": None,
+        "difference": None,
+        "direct": direct,
+        "margin": None,
+        "versions": [],
+        "parts": [],
+    }
     if not p:
         return result
     result.update(
@@ -158,7 +163,7 @@ def allocate(req: Request, d: Batch):
                     "Номер выплаты уже учтён с другими данными. Нужна ручная сверка.",
                     409,
                 )
-            return dict(id=prior["id"], unallocated=remaining)
+            return {"id": prior["id"], "unallocated": remaining}
         batch = c.execute(
             "INSERT INTO payout_batches VALUES(NULL,?,?,?,?,?,?,?,?,?)",
             (*scope, digest, d.amount, remaining, actor, s.now()),
@@ -189,7 +194,7 @@ def allocate(req: Request, d: Batch):
                 Payout(amount=amount, fee=fee, reason="Выплата " + d.reference),
                 part=True,
             )
-        return dict(id=batch, unallocated=remaining)
+        return {"id": batch, "unallocated": remaining}
 
 
 class Calendar(Input):
@@ -209,7 +214,7 @@ def scheduled(day, count, excluded):
 def forecast(req: Request, d: Calendar):
     with s.db() as c:
         owner = shop(c, s.user(c, req), "finance", req)[0]["name"]
-        today = dt.datetime.fromtimestamp(s.now(), dt.timezone.utc).date()
+        today = dt.datetime.fromtimestamp(s.now(), dt.UTC).date()
         holidays = set(d.excluded)
         upcoming = []
         overdue = {}
@@ -220,7 +225,7 @@ def forecast(req: Request, d: Calendar):
             (owner,),
         ):
             due = scheduled(
-                dt.datetime.fromtimestamp(b["paid"], dt.timezone.utc).date(),
+                dt.datetime.fromtimestamp(b["paid"], dt.UTC).date(),
                 d.days,
                 holidays,
             )
@@ -232,7 +237,9 @@ def forecast(req: Request, d: Calendar):
                     (
                         "1–7 дней"
                         if age <= 7
-                        else "8–30 дней" if age <= 30 else "Более 30 дней"
+                        else "8–30 дней"
+                        if age <= 30
+                        else "Более 30 дней"
                     ),
                 )
                 overdue[group] = overdue.get(group, 0) + b["balance"]
@@ -245,11 +252,11 @@ def forecast(req: Request, d: Calendar):
         )
         for row in rates:
             row["rate"] = (row["fees"] * 10000 + row["gross"] // 2) // row["gross"]
-        return dict(
-            upcoming=upcoming,
-            rates=rates,
-            overdue=[
-                dict(gateway=g, mode=m, age=a, total=t)
+        return {
+            "upcoming": upcoming,
+            "rates": rates,
+            "overdue": [
+                {"gateway": g, "mode": m, "age": a, "total": t}
                 for (g, m, a), t in overdue.items()
             ],
-        )
+        }

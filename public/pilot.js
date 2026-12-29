@@ -531,10 +531,11 @@ const costTypes = {
   delivery: "Доставка",
   other: "Прочее",
 };
+function businessData(mode) {
+  return api("business" + (mode ? "?mode=" + encodeURIComponent(mode) : ""));
+}
 async function businessView(mode = "") {
-  const x = await api(
-    "business" + (mode ? "?mode=" + encodeURIComponent(mode) : ""),
-  );
+  const x = await businessData(mode);
   dialog(
     "Расходы и резерв",
     "<b>" +
@@ -610,9 +611,9 @@ async function businessView(mode = "") {
             "Изменение расходов",
             rub(x.periods[0].total - x.periods[1].total),
           ) +
-          choose("expense", "Добавить расход") +
+          choose("expense", "Добавить расход", mode) +
           (x.refundable.length
-            ? choose("refund", "Учесть возврат расхода")
+            ? choose("refund", "Учесть возврат расхода", mode)
             : "")
         : "<small>Для учёта расходов нужны финансовые права.</small>"),
   );
@@ -885,8 +886,10 @@ async function pilotAction(a, id) {
     case "expense":
     case "refund": {
       const refund = a === "refund",
+        mode = id || "",
         request = key();
-      const opts = refund ? (await api("business")).refundable : [];
+      const opts = refund ? (await businessData(mode)).refundable : [];
+      if (refund && !opts.length) return businessView(mode);
       return dialog(
         refund ? "Возврат расхода" : "Расход магазина",
         (refund
@@ -896,11 +899,12 @@ async function pilotAction(a, id) {
               Object.fromEntries(
                 opts.map((e) => [
                   e.id,
-                  "№ " + e.id + " · " + e.title + " · до " + rub(e.available),
+                  "№ " + e.id + " · " + (modes[e.mode] || "Без режима") +
+                    " · " + e.title + " · до " + rub(e.available),
                 ]),
               ),
             )
-          : selectBox("Режим", "mode", modes) +
+          : selectBox("Режим", "mode", modes, mode) +
             selectBox("Статья", "category", costTypes) +
             field("Номер заказа · необязательно", "bill", 'maxlength="32"')) +
           field("Описание", "title", 'required maxlength="80"') +
@@ -911,11 +915,12 @@ async function pilotAction(a, id) {
         async (d) => {
           await api("expenses", {
             ...d,
+            ...(refund && mode ? { mode } : {}),
             key: request,
             amount: money(d.amount, 1000000000),
             original: +d.original || 0,
           });
-          await businessView();
+          await businessView(mode);
         },
       );
     }

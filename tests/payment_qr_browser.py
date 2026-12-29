@@ -23,13 +23,16 @@ def check(page):
     page.click("#action button[type=submit]")
     code = page.locator("dialog[open] .pay-qr-code")
     expect(code).to_be_visible()
-    assert code.evaluate(
-        """async canvas => {
+    assert (
+        code.evaluate(
+            """async canvas => {
             const {decode} = await import("/static/vendor/qr-codec.js");
             const ctx = canvas.getContext("2d");
             return decode(ctx.getImageData(0, 0, canvas.width, canvas.height));
         }"""
-    ) == "mango:transfer?to=alex&amount=42.05"
+        )
+        == "mango:transfer?to=alex&amount=42.05"
+    )
     page.keyboard.press("Escape")
 
     start()
@@ -63,11 +66,11 @@ def check(page):
     page.locator("#test-qr").evaluate("canvas => canvas.remove()")
     start()
     upload = page.locator(".pay-qr input[type=file]")
-    upload.set_input_files({"name": "bad.png", "mimeType": "image/png", "buffer": b"abc"})
-    expect(page.locator("dialog[open] [role=alert]")).to_contain_text("прочитать")
     upload.set_input_files(
-        {"name": "qr.png", "mimeType": "image/png", "buffer": qr}
+        {"name": "bad.png", "mimeType": "image/png", "buffer": b"abc"}
     )
+    expect(page.locator("dialog[open] [role=alert]")).to_contain_text("прочитать")
+    upload.set_input_files({"name": "qr.png", "mimeType": "image/png", "buffer": qr})
     draft("42.05")
 
     # Model a denied permission and an active video stream from a blank canvas.

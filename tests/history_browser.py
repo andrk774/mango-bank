@@ -1,8 +1,9 @@
 """Local demo fixture: history filtering never initiates a payment."""
 
 import os
-from playwright.sync_api import sync_playwright, expect
+
 from payments_browser import server
+from playwright.sync_api import expect, sync_playwright
 
 with server() as (base, users), sync_playwright() as p:
     browser = p.chromium.launch(
@@ -14,11 +15,13 @@ with server() as (base, users), sync_playwright() as p:
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on(
         "request",
-        lambda req: writes.append(req.url)
-        if req.method == "POST"
-        and req.url.startswith(base + "/api/")
-        and req.url not in (base + "/api/login", base + "/api/logout")
-        else None,
+        lambda req: (
+            writes.append(req.url)
+            if req.method == "POST"
+            and req.url.startswith(base + "/api/")
+            and req.url not in (base + "/api/login", base + "/api/logout")
+            else None
+        ),
     )
     page.goto(base)
     page.fill("#signin [name=name]", "alex")

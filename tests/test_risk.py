@@ -1,7 +1,9 @@
 """Offline anti-fraud contract. Labels and captions are never detector inputs."""
 
 from unittest.mock import patch
+
 from test_release import Lab, uid
+
 import store as s
 import transfer_guard as guard
 import validation_lab as lab

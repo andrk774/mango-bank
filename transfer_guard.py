@@ -1,10 +1,12 @@
 """Server-side controls for demo transfers. No scoring or authorisation of bank cards."""
 
-from datetime import datetime, timezone
-from typing import Literal, NamedTuple
 import re
+from datetime import UTC, datetime
+from typing import Literal, NamedTuple
+
 from fastapi import APIRouter, Request
 from pydantic import Field
+
 import controls as ctl
 import store as s
 
@@ -23,11 +25,7 @@ class Settings(ctl.Input):
 
 
 def utc_day(at=None):
-    return (
-        datetime.fromtimestamp(s.now() if at is None else at, timezone.utc)
-        .date()
-        .isoformat()
-    )
+    return datetime.fromtimestamp(s.now() if at is None else at, UTC).date().isoformat()
 
 
 def spent(c, owner, at=None):
@@ -305,8 +303,8 @@ def explain(c, n, d, balance, helper, at):
     findings, until = pause(c, n, d, at)
     reasons = [PAUSE_REASONS[k] for k in findings.mandatory]
     reasons.extend(RISK_REASONS[k] for k in findings.alerts)
-    return dict(
-        expected=s.digest(
+    return {
+        "expected": s.digest(
             repr(
                 (
                     fingerprint(d),
@@ -320,17 +318,17 @@ def explain(c, n, d, balance, helper, at):
                 )
             )
         ),
-        after=balance - d.amount,
-        blocked=False,
-        pause=findings.stop,
-        alerts=findings.alerts,
-        mandatory=findings.mandatory,
-        warning=". ".join(reasons),
-        ready=max(until, at + 60) if findings.stop else 0,
-        repeat=dict(repeat) if repeat else None,
-        similar=similar,
-        helper=helper,
-    )
+        "after": balance - d.amount,
+        "blocked": False,
+        "pause": findings.stop,
+        "alerts": findings.alerts,
+        "mandatory": findings.mandatory,
+        "warning": ". ".join(reasons),
+        "ready": max(until, at + 60) if findings.stop else 0,
+        "repeat": dict(repeat) if repeat else None,
+        "similar": similar,
+        "helper": helper,
+    }
 
 
 @router.get("/api/transfer-receipt/{tx}")
@@ -338,14 +336,19 @@ def receipt(req: Request, tx: str):
     with s.db() as c:
         n = s.user(c, req)
         r = c.execute(
-            """SELECT l.tx,l.amount,l.counterparty,l.day,t.at
+            """SELECT l.tx,l.amount,l.counterparty,l.day,t.at,p.label,
+               EXISTS(SELECT 1 FROM transfer_returns r
+                    JOIN sent s ON s.name=r.owner AND s.k=r.k
+                    WHERE r.owner=CASE WHEN l.amount<0 THEN l.name ELSE l.counterparty END
+                      AND s.tx=l.tx) AS is_return
              FROM ledger l LEFT JOIN transfer_clock t ON t.tx=l.tx
+             LEFT JOIN profiles p ON p.name=l.counterparty
              WHERE l.name=? AND l.tx=? AND l.counterparty IS NOT NULL""",
             (n, tx),
         ).fetchone()
         if not r:
             s.error("Квитанция не найдена", 404)
-        out = dict(r)
+        out = dict(r, fee=0, is_return=bool(r["is_return"]))
         if r["amount"] > 0:
             out["remaining"] = remaining(c, n, tx, r["counterparty"])
         return out

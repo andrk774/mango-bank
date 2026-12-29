@@ -74,7 +74,7 @@ function payUpcoming() {
         <strong>${rub(next.amount)}</strong><b>${esc(next.title)}</b></div>`
       : `<p>Добавьте дату и сумму. В календаре появится напоминание без автосписания.</p>`}
     ${plans.slice(1, 3).map(p => `<div class="pay-later"><span>${date(p.day)} · ${esc(p.title)}</span><b>${rub(p.amount)}</b></div>`).join("")}
-    <div class="actions">${btn("plan", "Напомнить", "Plus", "white")}${next ? btn("calendar", "Все даты", "ChevronRight", "glass") : ""}</div>
+    <div class="actions">${btn("plan", "Напомнить", "Plus", "white")}${btn("trList", "Автопереводы", "CalendarDays", "glass")}${next ? btn("calendar", "Все даты", "ChevronRight", "glass") : ""}</div>
   </section>`;
 }
 
@@ -229,10 +229,10 @@ function payDraft({ to, amount = "", note = "" }) {
   $("#transfer [name=recipient]").focus({preventScroll: true});
 }
 
-function payTimeout() {
-  if (AbortSignal.timeout) return AbortSignal.timeout(20000);
+function payTimeout(ms = 20000) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
   const controller = new AbortController();
-  setTimeout(() => controller.abort(), 20000);
+  setTimeout(() => controller.abort(), ms);
   return controller.signal;
 }
 

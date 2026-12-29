@@ -1,12 +1,14 @@
 """Workcase permissions, lifecycle, and isolation from money movement."""
 
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from unittest.mock import patch
+
+from test_release import Lab, uid
 
 import controls
 import store as s
 import workcases
-from test_release import Lab, uid
 
 
 class Cases(Lab):
@@ -46,13 +48,18 @@ class Cases(Lab):
         second = self.add("second", False, "agent/payment")
         foreign = self.queue(self.a)["operations"][0]["tx"]
         tx = self.queue(self.b)["operations"][0]["tx"]
-        fields = dict(kind="support", topic="receipt", tx=foreign, channel="chat")
+        fields = {
+            "kind": "support",
+            "topic": "receipt",
+            "tx": foreign,
+            "channel": "chat",
+        }
         self.assertEqual(self.b.post("/api/workcases", json=fields).status_code, 404)
         fields.update(tx=tx, agent="agent")
         cid = self.start(**fields)
         before = self.get(self.b, cid)
         self.assertEqual(
-            self.post(self.b, "workcases", **fields), dict(id=cid, existing=True)
+            self.post(self.b, "workcases", **fields), {"id": cid, "existing": True}
         )
         self.assertEqual(self.queue(second)["items"], [])
         self.assertEqual(second.get(f"/api/workcases/{cid}").status_code, 404)
@@ -130,9 +137,12 @@ class Cases(Lab):
     def test_expired_mortgage_must_be_replaced(self):
         now = s.now()
         checks = ["application", "property", "income"]
-        expired = dict(
-            kind="mortgage", topic="flat", checks=checks, valid_until=now - 1
-        )
+        expired = {
+            "kind": "mortgage",
+            "topic": "flat",
+            "checks": checks,
+            "valid_until": now - 1,
+        }
         self.assertEqual(self.b.post("/api/workcases", json=expired).status_code, 409)
         cid = self.start("mortgage", "flat", checks=checks, valid_until=now + 60)
         self.change(self.agent, cid, "accept")
@@ -148,7 +158,7 @@ class Cases(Lab):
     def test_slot_move_release_cancel_and_racing_issue(self):
         slot = (s.now() // 1800 + 2) * 1800
         cid = self.start("meeting", "visit", slot=slot)
-        new = dict(kind="meeting", topic="visit", agent="agent", slot=slot)
+        new = {"kind": "meeting", "topic": "visit", "agent": "agent", "slot": slot}
         self.assertEqual(self.a.post("/api/workcases", json=new).status_code, 409)
         self.change(self.b, cid, "reschedule", slot=slot + 1800)
         other = self.post(self.a, "workcases", **new)["id"]
@@ -164,11 +174,11 @@ class Cases(Lab):
         with patch.object(s, "now", return_value=slot + 1):
             self.reject(self.agent, cid, "issue", 400, checks=["identity"])
             self.reject(self.b, cid, "issue", 403)
-            body = dict(
-                revision=self.get(self.b, cid)["revision"],
-                action="issue",
-                checks=["identity", "package", "signed"],
-            )
+            body = {
+                "revision": self.get(self.b, cid)["revision"],
+                "action": "issue",
+                "checks": ["identity", "package", "signed"],
+            }
 
             def issue(client):
                 return client.post(f"/api/workcases/{cid}", json=body).status_code
@@ -388,7 +398,7 @@ class Cases(Lab):
             states = [x["state"] for x in self.get(self.b, cid)["events"]]
             for state in states:
                 actual.setdefault(state, set())
-            for a, b in zip(states, states[1:]):
+            for a, b in pairwise(states):
                 if a != b:
                     actual[a].add(b)
         mapping = self.b.get("/api/validation").raise_for_status().json()

@@ -51,6 +51,9 @@ def expense(req: Request, d: Expense):
             if not source:
                 s.error("Проверьте исходный расход", 409)
             tags = tuple(source)
+            # Clients without a filter inherit the mode of the original expense.
+            if "mode" in d.model_fields_set and d.mode != tags[0]:
+                s.error("Режим исходного расхода не совпадает с выбранным", 409)
         elif (
             d.bill
             and not c.execute(
@@ -185,16 +188,16 @@ def business(req: Request, mode: CostMode | None = None):
                     str(end),
                 )
                 periods.append(
-                    dict(
-                        start=start,
-                        end=end,
-                        items=items,
-                        total=sum(i["amount"] for i in items),
-                    )
+                    {
+                        "start": start,
+                        "end": end,
+                        "items": items,
+                        "total": sum(i["amount"] for i in items),
+                    }
                 )
-        return dict(
-            periods=periods,
-            budgets=(
+        return {
+            "periods": periods,
+            "budgets": (
                 rows(
                     c,
                     """SELECT b.*,coalesce((SELECT sum(e.amount) FROM expenses e
@@ -208,21 +211,27 @@ def business(req: Request, mode: CostMode | None = None):
                 if "finance" in caps
                 else []
             ),
-            rate=rate,
-            income=income,
-            start=first,
-            cutoff=now,
-            refundable=(
+            "rate": rate,
+            "income": income,
+            "start": first,
+            "cutoff": now,
+            "refundable": (
                 rows(
                     c,
-                    """SELECT e.id,e.title,e.day,e.amount+coalesce(sum(r.amount),0) available FROM expenses e
-            LEFT JOIN expenses r ON r.original=e.id WHERE e.owner=? AND e.original IS NULL GROUP BY e.id HAVING available>0 ORDER BY e.day DESC""",
+                    """SELECT e.id,e.title,e.day,t.mode,
+                              e.amount+coalesce(sum(r.amount),0) available
+                       FROM expenses e LEFT JOIN expense_tags t ON t.expense=e.id
+                       LEFT JOIN expenses r ON r.original=e.id
+                       WHERE e.owner=? AND e.original IS NULL AND (? IS NULL OR t.mode=?)
+                       GROUP BY e.id HAVING available>0 ORDER BY e.day DESC,e.id DESC""",
                     owner,
+                    mode,
+                    mode,
                 )
                 if "finance" in caps
                 else []
             ),
-            reviews=(
+            "reviews": (
                 rows(
                     c,
                     """SELECT o.*,coalesce(t.days,90) days,
@@ -234,7 +243,7 @@ def business(req: Request, mode: CostMode | None = None):
                 if "check" in caps
                 else []
             ),
-        )
+        }
 
 
 class Review(Input):
@@ -301,7 +310,7 @@ def payroll(req: Request, d: Payroll):
     total = sum(current.values())
     if total != d.expected:
         errors.append("Контрольная сумма не совпадает")
-    result = dict(count=len(current), total=total, errors=errors)
+    result = {"count": len(current), "total": total, "errors": errors}
     if d.previous:
         prior, issues = parse_payroll(d.previous)
         errors.extend(["Предыдущий реестр · " + x for x in issues])

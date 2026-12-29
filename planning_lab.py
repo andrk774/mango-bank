@@ -86,12 +86,12 @@ def evaluate(req: Request, d: Risk):
         codes.append("HIGH_LOAD")
     if free < 0:
         codes.append("CASH_GAP")
-    return dict(
-        version="demo-1",
-        ratio_bps=rounded(total * 10_000, d.income),
-        free=free,
-        codes=codes or ["WITHIN_LIMITS"],
-    )
+    return {
+        "version": "demo-1",
+        "ratio_bps": rounded(total * 10_000, d.income),
+        "free": free,
+        "codes": codes or ["WITHIN_LIMITS"],
+    }
 
 
 class Cashflow(Input):
@@ -117,32 +117,32 @@ def cashflow(req: Request, d: Cashflow):
         )
         base.append(a)
         changed.append(b)
-    return dict(
-        inputs=d.model_dump(),
-        assumptions=(
+    return {
+        "inputs": d.model_dump(),
+        "assumptions": (
             "Ежемесячная капитализация по 1/12 годовой ставки, округление до копеек. "
             "Новая ставка действует с начала выбранного месяца. "
             "Без пополнений, снятий, комиссий и налогов."
         ),
-        base=base,
-        changed=changed,
-        difference=b - a,
-    )
+        "base": base,
+        "changed": changed,
+        "difference": b - a,
+    }
 
 
 def terms(version, insurance_bps):
     rate = f"{insurance_bps // 100},{insurance_bps % 100:02d}"
-    return dict(
-        version=version,
-        insurance_bps=insurance_bps,
-        body=(
+    return {
+        "version": version,
+        "insurance_bps": insurance_bps,
+        "body": (
             "Проценты за месяц начисляются на остаток долга по 1/12 годовой ставки. "
             "При изменении платежа остаток распределяется на оставшийся срок. "
             f"Добровольная страховка оплачивается один раз отдельно, {rate}% "
             "от исходной суммы, без начисления процентов на взнос. "
             "Все расчёты учебные, списаний и заключения договора нет."
         ),
-    )
+    }
 
 
 def current_terms(c, owner):
@@ -240,14 +240,14 @@ def schedule(contract, paid):
         principal = paid[i] if i < len(paid) else max(1, balance // periods)
         balance -= principal
         result.append(
-            dict(
-                date=due_date(first, i),
-                principal=principal,
-                interest=interest,
-                due=principal + interest,
-                balance=balance,
-                paid=i < len(paid),
-            )
+            {
+                "date": due_date(first, i),
+                "principal": principal,
+                "interest": interest,
+                "due": principal + interest,
+                "balance": balance,
+                "paid": i < len(paid),
+            }
         )
     return result
 
@@ -418,14 +418,14 @@ def propose_fx(req: Request, d: Exchange):
         foreign = rounded(d.amount * 100, rate)
         if not foreign:
             s.error("Сумма меньше минимальной единицы выбранной валюты")
-        quote = dict(
-            at=now,
-            expires=now + 90,
-            amount=d.amount,
-            currency=d.currency,
-            rate=rate,
-            foreign=foreign,
-        )
+        quote = {
+            "at": now,
+            "expires": now + 90,
+            "amount": d.amount,
+            "currency": d.currency,
+            "rate": rate,
+            "foreign": foreign,
+        }
         return dict(**quote, offer=new_offer(c, owner, "fx", quote))
 
 
@@ -491,21 +491,21 @@ def preferences(req: Request, d: Preference):
                DO UPDATE SET enabled=excluded.enabled""",
             (owner, d.enabled),
         )
-        return dict(marketing=d.enabled)
+        return {"marketing": d.enabled}
 
 
 @router.post("/campaign")
 def campaign(req: Request, d: Input):
     with s.db(True) as c:
         owner = s.user(c, req)
-        return dict(
-            delivered=notify(
+        return {
+            "delivered": notify(
                 c,
                 owner,
                 "promo",
                 "Учебная реклама. Попробуйте сравнить два сценария накоплений.",
             )
-        )
+        }
 
 
 QUESTIONS = (
@@ -561,13 +561,13 @@ def invite(req: Request, d: Invite):
             (mentor, d.student),
         ).fetchone()
         if existing:
-            return dict(id=existing["id"])
+            return {"id": existing["id"]}
         token = uuid.uuid4().hex
         c.execute(
             "INSERT INTO pl_practice(id,mentor,student,created) VALUES(?,?,?,?)",
             (token, mentor, d.student, s.now()),
         )
-        return dict(id=token)
+        return {"id": token}
 
 
 @router.post("/practice/submit")
@@ -590,7 +590,7 @@ def submit(req: Request, d: Submission):
             "UPDATE pl_practice SET submitted=?, score=?, corrections=? WHERE id=?",
             (s.now(), len(QUESTIONS) - len(missed), json.dumps(missed), d.id),
         )
-        return dict(received=True)
+        return {"received": True}
 
 
 @router.get("/practice/results")
@@ -623,18 +623,18 @@ def overview(req: Request):
                 kind,
             )
 
-        return dict(
-            terms=current_terms(c, owner),
-            marketing=advertising(c, owner),
-            receipts=inbox("receipt"),
-            promotions=inbox("promo"),
-            mentor=has(c, owner, "hr"),
-            practice=rows(
+        return {
+            "terms": current_terms(c, owner),
+            "marketing": advertising(c, owner),
+            "receipts": inbox("receipt"),
+            "promotions": inbox("promo"),
+            "mentor": has(c, owner, "hr"),
+            "practice": rows(
                 c,
                 """SELECT a.id,a.mentor FROM pl_practice a
                    JOIN grants g ON a.mentor=g.name AND g.role='hr' AND g.scope=''
                    WHERE a.student=? AND a.submitted IS NULL ORDER BY a.rowid DESC""",
                 owner,
             ),
-            questions=[dict(text=q, answers=a) for q, a, _ in QUESTIONS],
-        )
+            "questions": [{"text": q, "answers": a} for q, a, _ in QUESTIONS],
+        }

@@ -66,20 +66,20 @@ def summary(c, n, start, end, term, direction, page):
         PAGE,
         page * PAGE,
     )
-    return dict(
-        kind="summary",
-        direction=direction,
-        start=start,
-        end=end,
-        count=count,
-        spent=spent,
-        income=income,
-        net=income - spent,
-        items=items,
-        term=term,
-        category=category,
-        more=(page + 1) * PAGE < count,
-    )
+    return {
+        "kind": "summary",
+        "direction": direction,
+        "start": start,
+        "end": end,
+        "count": count,
+        "spent": spent,
+        "income": income,
+        "net": income - spent,
+        "items": items,
+        "term": term,
+        "category": category,
+        "more": (page + 1) * PAGE < count,
+    }
 
 
 def forecast(c, n, today):
@@ -101,7 +101,9 @@ def forecast(c, n, today):
             if not daily[m]:
                 return []
             tail = sum(v for k, v in daily[m].items() if k > cut)
-            selected.append(dict(month=month_day(m, 1).isoformat()[:7], remaining=tail))
+            selected.append(
+                {"month": month_day(m, 1).isoformat()[:7], "remaining": tail}
+            )
         return selected
 
     history_error = pace_error = 0
@@ -119,21 +121,21 @@ def forecast(c, n, today):
         history_error += abs(actual - pred)
         pace_error += abs(actual - pace(past, cutoff))
         checks.append(
-            dict(
-                month=str(cutoff)[:7],
-                actual=actual,
-                history=pred,
-                pace=pace(past, cutoff),
-            )
+            {
+                "month": str(cutoff)[:7],
+                "actual": actual,
+                "history": pred,
+                "pace": pace(past, cutoff),
+            }
         )
     validation = None
     if checks:
-        validation = dict(
-            month=checks[-1]["month"],
-            history_error=history_error,
-            pace_error=pace_error,
-            checks=checks,
-        )
+        validation = {
+            "month": checks[-1]["month"],
+            "history_error": history_error,
+            "pace_error": pace_error,
+            "checks": checks,
+        }
     spent = sum(daily[current].values())
     samples = training(current, today.day)
     linear = pace(spent, today) if spent else None
@@ -144,18 +146,18 @@ def forecast(c, n, today):
     elif spent and samples and checks and history_error < pace_error:
         estimate = spent + median([x["remaining"] for x in samples])
         method = "history"
-    return dict(
-        kind="forecast",
-        start=first,
-        end=today,
-        days=calendar.monthrange(today.year, today.month)[1],
-        spent=spent,
-        method=method,
-        pace=linear,
-        estimate=estimate,
-        samples=samples,
-        validation=validation,
-    )
+    return {
+        "kind": "forecast",
+        "start": first,
+        "end": today,
+        "days": calendar.monthrange(today.year, today.month)[1],
+        "spent": spent,
+        "method": method,
+        "pace": linear,
+        "estimate": estimate,
+        "samples": samples,
+        "validation": validation,
+    }
 
 
 def changes(c, n, today, category, page):
@@ -206,20 +208,20 @@ def changes(c, n, today, category, page):
         if category
         else []
     )
-    return dict(
-        kind="changes",
-        start=start,
-        end=end,
-        previous_start=old_start,
-        previous_end=old_end,
-        previous=previous,
-        current=present,
-        delta=present - previous if (previous and present) or category else None,
-        groups=groups if category else groups[page * PAGE : (page + 1) * PAGE],
-        items=items,
-        category=category,
-        more=(page + 1) * PAGE < (count if category else len(groups)),
-    )
+    return {
+        "kind": "changes",
+        "start": start,
+        "end": end,
+        "previous_start": old_start,
+        "previous_end": old_end,
+        "previous": previous,
+        "current": present,
+        "delta": present - previous if (previous and present) or category else None,
+        "groups": groups if category else groups[page * PAGE : (page + 1) * PAGE],
+        "items": items,
+        "category": category,
+        "more": (page + 1) * PAGE < (count if category else len(groups)),
+    }
 
 
 def review(c, n, today, page):
@@ -267,7 +269,7 @@ def review(c, n, today, page):
                             baseline=center if unusual else None,
                             history_count=size,
                             examples=[
-                                dict(id=x["id"], title=x["title"])
+                                {"id": x["id"], "title": x["title"]}
                                 for x in transactions[:5]
                             ],
                         )
@@ -276,11 +278,11 @@ def review(c, n, today, page):
             history[normalize(r["category"])].append((day, -r["amount"]))
     from itertools import islice
 
-    return dict(
-        kind="review",
-        start=start,
-        end=today,
-        count=count,
-        items=list(islice(reversed(signals), page * PAGE, (page + 1) * PAGE)),
-        more=(page + 1) * PAGE < count,
-    )
+    return {
+        "kind": "review",
+        "start": start,
+        "end": today,
+        "count": count,
+        "items": list(islice(reversed(signals), page * PAGE, (page + 1) * PAGE)),
+        "more": (page + 1) * PAGE < count,
+    }

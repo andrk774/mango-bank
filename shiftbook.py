@@ -122,21 +122,21 @@ def overview(req: Request):
                     (owner,),
                 )
             ]
-        return dict(
-            owner=owner,
-            actor=actor,
-            can_cash=CASHIER <= rights,
-            can_export="export" in rights,
-            can_payroll="payroll" in rights,
-            registry=registers,
-            cash=cash_state(c, owner, active[0]) if active else None,
-            history=ctl.rows(
+        return {
+            "owner": owner,
+            "actor": actor,
+            "can_cash": CASHIER <= rights,
+            "can_export": "export" in rights,
+            "can_payroll": "payroll" in rights,
+            "registry": registers,
+            "cash": cash_state(c, owner, active[0]) if active else None,
+            "history": ctl.rows(
                 c,
                 """SELECT id,opened,opened_by,closed,closed_by FROM practice_shifts
                    WHERE owner=? AND closed IS NOT NULL ORDER BY id DESC""",
                 owner,
             ),
-        )
+        }
 
 
 @router.get("/consult/{bid}")
@@ -271,22 +271,22 @@ def inspect_register(c, req, owner, actor, d):
         (owner, revision),
     ).fetchone()
     return (
-        dict(
-            count=len(values),
-            total=total,
-            skipped=skipped,
-            errors=errors,
-            checked=s.now(),
-            rows=values,
-            existing=existing[0] if existing else None,
-            proof=None
+        {
+            "count": len(values),
+            "total": total,
+            "skipped": skipped,
+            "errors": errors,
+            "checked": s.now(),
+            "rows": values,
+            "existing": existing[0] if existing else None,
+            "proof": None
             if errors
             else hmac.digest(
                 req.cookies[s.COOKIE].encode(),
                 json.dumps([owner, actor, d.text, d.expected]).encode(),
                 "sha256",
             ).hex(),
-        ),
+        },
         revision,
         payload,
     )
@@ -294,17 +294,17 @@ def inspect_register(c, req, owner, actor, d):
 
 def register_data(row):
     values = json.loads(row["payload"])
-    return dict(
-        id=row["id"],
-        author=row["author"],
-        created=row["created"],
-        revision=row["revision"],
-        approved=row["approved"],
-        approved_by=row["approved_by"],
-        count=len(values),
-        total=sum(values.values()),
-        rows=values,
-    )
+    return {
+        "id": row["id"],
+        "author": row["author"],
+        "created": row["created"],
+        "revision": row["revision"],
+        "approved": row["approved"],
+        "approved_by": row["approved_by"],
+        "count": len(values),
+        "total": sum(values.values()),
+        "rows": values,
+    }
 
 
 @router.post("/preview")
@@ -425,25 +425,25 @@ def sales_report(c, owner, caps, filters):
             problems.append("Открыта проверка платежа")
         created = dt.datetime.fromtimestamp(b["created"], tz)
         details.append(
-            dict(
-                id=b["id"],
-                title=b["title"],
-                gateway=b["gateway"],
-                created=created.isoformat(),
-                status=status,
-                amount=b["amount"],
-                gross=b["amount"] if paid else 0,
-                refund=refund,
-                net=net,
-                paid=paid,
-                cancelled=status == "cancelled",
-                overdue=overdue,
-                awaiting=status == "pending" and not overdue,
-                refunds=returned,
-                review=bool(problems),
-                issues=problems,
-                incomplete=created.date() == today,
-            )
+            {
+                "id": b["id"],
+                "title": b["title"],
+                "gateway": b["gateway"],
+                "created": created.isoformat(),
+                "status": status,
+                "amount": b["amount"],
+                "gross": b["amount"] if paid else 0,
+                "refund": refund,
+                "net": net,
+                "paid": paid,
+                "cancelled": status == "cancelled",
+                "overdue": overdue,
+                "awaiting": status == "pending" and not overdue,
+                "refunds": returned,
+                "review": bool(problems),
+                "issues": problems,
+                "incomplete": created.date() == today,
+            }
         )
     fields = (
         "paid",
@@ -454,37 +454,42 @@ def sales_report(c, owner, caps, filters):
         "review",
         "incomplete",
     )
-    result = dict(
-        start=start.isoformat(),
-        end=end.isoformat(),
-        offset_minutes=offset,
-        currency="RUB",
-        mode=mode,
-        incomplete=end == today,
-        counts=dict(
+    result = {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "offset_minutes": offset,
+        "currency": "RUB",
+        "mode": mode,
+        "incomplete": end == today,
+        "counts": dict(
             issued=len(details), **{k: sum(r[k] for r in details) for k in fields}
         ),
-        amount=sum(r["amount"] for r in details),
-        gross=sum(r["gross"] for r in details),
-        refund=sum(r["refund"] or 0 for r in details),
-        net=sum(r["net"] or 0 for r in details),
-        unknown_net=sum(r["net"] is None for r in details),
-        rows=details,
-    )
+        "amount": sum(r["amount"] for r in details),
+        "gross": sum(r["gross"] for r in details),
+        "refund": sum(r["refund"] or 0 for r in details),
+        "net": sum(r["net"] or 0 for r in details),
+        "unknown_net": sum(r["net"] is None for r in details),
+        "rows": details,
+    }
     result["revision"] = s.digest(json.dumps([owner, result], sort_keys=True))
     result["updated"] = now
     return result
 
 
+ReportFilters = Annotated[
+    tuple[dt.date, dt.date, int, str, int, dt.timezone, dt.date], Depends(period)
+]
+
+
 @router.get("/report")
-def report(req: Request, filters=Depends(period)):
+def report(req: Request, filters: ReportFilters):
     with s.db() as c:
         _, owner, caps = access(c, req)
         return sales_report(c, owner, caps, filters)
 
 
 @router.get("/report.csv")
-def export(req: Request, revision: str, filters=Depends(period)):
+def export(req: Request, revision: str, filters: ReportFilters):
     with s.db(True) as c:
         actor, owner, caps = access(c, req, "export")
         result = sales_report(c, owner, caps, filters)

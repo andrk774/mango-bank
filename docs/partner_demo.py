@@ -4,8 +4,8 @@ import argparse
 import json
 import os
 import re
-from urllib.request import HTTPRedirectHandler, Request, build_opener, ProxyHandler
 from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -31,11 +31,11 @@ def main():
         url += "/" + args.external
     else:
         data = json.dumps(
-            dict(
-                external=args.external,
-                amount=args.kopecks,
-                title="Demo " + args.external,
-            )
+            {
+                "external": args.external,
+                "amount": args.kopecks,
+                "title": "Demo " + args.external,
+            }
         ).encode()
     request = Request(
         url,

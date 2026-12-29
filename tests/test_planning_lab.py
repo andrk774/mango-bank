@@ -2,16 +2,23 @@
 
 from unittest.mock import patch
 
-import controls
-import store
 from test_release import Lab
 
+import controls
+import store
 
 BASE = "/api/planning-lab"
 
 
 class PlanningLab(Lab):
-    terms = dict(amount=100_001, rate_bps=1200, months=4, first_due="2028-01-31")
+    def setUp(self):
+        super().setUp()
+        self.terms = {
+            "amount": 100_001,
+            "rate_bps": 1200,
+            "months": 4,
+            "first_due": "2028-01-31",
+        }
 
     def get(self, path="", user=None):
         return (user or self.a).get(BASE + path).raise_for_status().json()
@@ -31,7 +38,12 @@ class PlanningLab(Lab):
             ]
 
     def test_access_and_scoring_boundaries(self):
-        args = dict(income=100_000, obligations=40_000, payment=10_000, expenses=50_000)
+        args = {
+            "income": 100_000,
+            "obligations": 40_000,
+            "payment": 10_000,
+            "expenses": 50_000,
+        }
         a = self.send("risk", **args)
         self.assertEqual(a, self.send("risk", self.b, **args))
         self.assertEqual(a["codes"], ["WITHIN_LIMITS"])
@@ -50,9 +62,13 @@ class PlanningLab(Lab):
 
     def test_investment_paths_have_assumptions_and_never_post(self):
         original = self.book()
-        args = dict(
-            amount=120_000, rate_bps=1200, changed_bps=0, months=3, change_month=2
-        )
+        args = {
+            "amount": 120_000,
+            "rate_bps": 1200,
+            "changed_bps": 0,
+            "months": 3,
+            "change_month": 2,
+        }
         result = self.send("cashflow", **args)
         self.assertEqual(result["base"], [121200, 122412, 123636])
         self.assertEqual(result["changed"], [121200, 121200, 121200])
@@ -75,7 +91,7 @@ class PlanningLab(Lab):
             preview["without_insurance"], sum(x["due"] for x in preview["schedule"])
         )
         self.assertEqual(preview["schedule"][0]["interest"], 1000)
-        consent = dict(offer=preview["offer"], accepted=True)
+        consent = {"offer": preview["offer"], "accepted": True}
         self.denied("loans/confirm", 400, offer=preview["offer"], accepted=False)
         self.denied("loans/confirm", 422, **consent, insured="false")
         self.denied("loans/confirm", 409, self.b, **consent)
@@ -159,7 +175,7 @@ class PlanningLab(Lab):
             self.assertEqual(
                 quote["foreign"], (150_000 * 100 + quote["rate"] // 2) // quote["rate"]
             )
-            consent = dict(offer=quote["offer"], accepted=True)
+            consent = {"offer": quote["offer"], "accepted": True}
             self.denied("fx/confirm", 409, self.b, **consent)
             self.denied("fx/confirm", 400, offer=quote["offer"], accepted=False)
             self.denied("fx/confirm", 422, **consent, rate=1)
@@ -202,7 +218,7 @@ class PlanningLab(Lab):
         invite = self.send("practice/invite", mentor, student="client")
         self.assertEqual(self.get(user=self.b)["practice"][0]["id"], invite["id"])
         self.assertFalse(self.get()["practice"])
-        data = dict(id=invite["id"], answers=[1, 0, 1])
+        data = {"id": invite["id"], "answers": [1, 0, 1]}
         self.denied("practice/submit", 404, self.a, **data)
         self.denied(
             "practice/submit", 422, self.b, id=invite["id"], answers=[True, 0, 1]

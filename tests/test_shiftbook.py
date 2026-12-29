@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from test_release import Lab
+
 import payments
 import store as s
 
@@ -45,7 +46,7 @@ class ShiftBook(Lab):
         shift = self.write("shifts", clerk, opening=1000)
         path = "shifts/" + str(shift["id"])
         self.denied(409, self.a, "shifts", opening=50)
-        args = dict(kind="receipt", amount=200, revision=0, reason="Покупка")
+        args = {"kind": "receipt", "amount": 200, "revision": 0, "reason": "Покупка"}
         self.denied(403, self.reader, path, **args)
         self.denied(404, self.second, path, **args)
         shift = self.write(path, clerk, **args)
@@ -139,9 +140,11 @@ class ShiftBook(Lab):
             self.bill(client=self.second)
             with patch.object(s, "now", return_value=then + 86400):
                 self.bill()
-                dates = dict(
-                    start=day.isoformat(), end=day.isoformat(), offset_minutes=180
-                )
+                dates = {
+                    "start": day.isoformat(),
+                    "end": day.isoformat(),
+                    "offset_minutes": 180,
+                }
                 report = self.get("/report", self.reader, **dates)
                 self.assertFalse(report["incomplete"])
                 self.assertEqual(report["counts"]["issued"], 3)
@@ -202,7 +205,7 @@ class ShiftBook(Lab):
         self.assertTrue(errors["errors"])
         self.assertFalse(errors["proof"])
         self.assertEqual(self.get()["registry"], [])
-        payload = dict(text="code;kopecks\nTEST-001;90\nTEST-002;20", expected=110)
+        payload = {"text": "code;kopecks\nTEST-001;90\nTEST-002;20", "expected": 110}
         self.denied(403, self.reader, "preview", **payload)
         preview = self.write("preview", creator, **payload)
         changed = dict(
@@ -227,9 +230,10 @@ class ShiftBook(Lab):
         self.assertEqual(done["approved_by"], "owner")
         self.assertEqual(self.write(action, revision=batch["revision"]), done)
         self.assertEqual(self.get("", self.reader)["registry"], [])
-        reordered = dict(
-            text="code;kopecks\r\nTEST-002;20\r\nTEST-001;90", expected=110
-        )
+        reordered = {
+            "text": "code;kopecks\r\nTEST-002;20\r\nTEST-001;90",
+            "expected": 110,
+        }
         duplicate = self.write("preview", creator, **reordered)
         self.assertEqual(
             self.write("registers", creator, proof=duplicate["proof"], **reordered),
@@ -260,16 +264,16 @@ class ShiftBook(Lab):
         def notify():
             self.a.post(
                 "/hooks/yookassa/" + "q" * 40,
-                json=dict(
-                    type="notification",
-                    event="refund.succeeded",
-                    object=dict(
-                        id="r-7",
-                        payment_id=remote,
-                        status="succeeded",
-                        amount=dict(currency="RUB", value="41.00"),
-                    ),
-                ),
+                json={
+                    "type": "notification",
+                    "event": "refund.succeeded",
+                    "object": {
+                        "id": "r-7",
+                        "payment_id": remote,
+                        "status": "succeeded",
+                        "amount": {"currency": "RUB", "value": "41.00"},
+                    },
+                },
             ).raise_for_status()
 
         notify()
@@ -295,7 +299,7 @@ class ShiftBook(Lab):
 
     def test_registry_proof_is_bound_to_author_and_session(self):
         payroll = self.add("other", False, "read/owner", "payroll/owner")
-        payload = dict(text="code;kopecks\nTEST-001;7", expected=7)
+        payload = {"text": "code;kopecks\nTEST-001;7", "expected": 7}
         proposed = self.write("preview", **payload)
         for invalid in (payroll, self.second, self.session("owner")):
             self.denied(409, invalid, "registers", proof=proposed["proof"], **payload)
@@ -313,11 +317,11 @@ class ShiftBook(Lab):
 
     def test_period_and_mode_validation(self):
         for params in (
-            dict(offset_minutes=841),
-            dict(start="2025-01-01", end="2024-02-05"),
-            dict(start="2020-01-01", end="2024-02-05"),
-            dict(mode="anything"),
-            dict(start="bad"),
+            {"offset_minutes": 841},
+            {"start": "2025-01-01", "end": "2024-02-05"},
+            {"start": "2020-01-01", "end": "2024-02-05"},
+            {"mode": "anything"},
+            {"start": "bad"},
         ):
             self.assertIn(
                 self.a.get("/api/shiftbook/report", params=params).status_code,
@@ -376,7 +380,7 @@ class ShiftBook(Lab):
         csv_file = (
             self.a.get(
                 "/api/shiftbook/report.csv",
-                params=dict(mode="live", revision=live["revision"]),
+                params={"mode": "live", "revision": live["revision"]},
             )
             .raise_for_status()
             .text

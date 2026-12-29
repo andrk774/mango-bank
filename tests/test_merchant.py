@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from test_release import Lab, uid
+
 import main
 import payments
-import settlement
 import store as s
 
 
@@ -41,15 +41,15 @@ class Merchant(Lab):
         with s.db() as c:
             b = c.execute("SELECT * FROM sales WHERE id=?", (bid,)).fetchone()
         return dict(
-            dict(
-                order=bid,
-                remote=b["remote"],
-                shop=b["store"],
-                currency="RUB",
-                status=b["status"],
-                amount=b["amount"],
-            ),
-            **changes
+            {
+                "order": bid,
+                "remote": b["remote"],
+                "shop": b["store"],
+                "currency": "RUB",
+                "status": b["status"],
+                "amount": b["amount"],
+            },
+            **changes,
         )
 
     def registry(self, *lines, **options):
@@ -59,7 +59,7 @@ class Merchant(Lab):
             provider="yookassa",
             mode="test",
             lines=list(lines),
-            **options
+            **options,
         )
 
     def attempt(self, bid, who=None, **body):
@@ -96,7 +96,7 @@ class Merchant(Lab):
         line = self.line(bid, amount=4101)
         self.assertEqual(
             self.registry(line)[0]["differences"]["amount"],
-            dict(expected=4100, actual=4101, delta=1),
+            {"expected": 4100, "actual": 4101, "delta": 1},
         )
         self.verify(bid, "paid")
         self.assertEqual(self.attempt(bid, checker).status_code, 403)
@@ -120,7 +120,7 @@ class Merchant(Lab):
         self.registry(dict(line, amount=4102))
         self.assertEqual(
             checker.post(
-                "/api/" + path, json=dict(reason="resolved", revision=revision)
+                "/api/" + path, json={"reason": "resolved", "revision": revision}
             ).status_code,
             409,
         )
@@ -137,16 +137,16 @@ class Merchant(Lab):
         remote = self.line(bid)["remote"]
 
         def notify(ref):
-            payload = dict(
-                type="notification",
-                event="refund.succeeded",
-                object=dict(
-                    id=ref,
-                    payment_id=remote,
-                    status="succeeded",
-                    amount=dict(currency="RUB", value="1.00"),
-                ),
-            )
+            payload = {
+                "type": "notification",
+                "event": "refund.succeeded",
+                "object": {
+                    "id": ref,
+                    "payment_id": remote,
+                    "status": "succeeded",
+                    "amount": {"currency": "RUB", "value": "1.00"},
+                },
+            }
             self.a.post("/hooks/yookassa/" + "x" * 40, json=payload).raise_for_status()
 
         notify("r-1")
@@ -206,11 +206,7 @@ class Merchant(Lab):
         before, after = self.paid(), self.paid()
         today = dt.date.fromisoformat(str(main.today()))
         boundary = (
-            int(
-                dt.datetime.combine(
-                    today, dt.time(), tzinfo=dt.timezone.utc
-                ).timestamp()
-            )
+            int(dt.datetime.combine(today, dt.time(), tzinfo=dt.UTC).timestamp())
             - 10800
         )
         with s.db(True) as c:
@@ -219,7 +215,7 @@ class Merchant(Lab):
                     "UPDATE checks SET paid=? WHERE bill=?", (boundary + sec, bid)
                 )
         yesterday = str(today - dt.timedelta(days=1))
-        options = dict(day=str(today), offset_minutes=180, complete=True)
+        options = {"day": str(today), "offset_minutes": 180, "complete": True}
         result = self.registry(**{**options, "day": yesterday})
         self.assertEqual([r["order"] for r in result["rows"]], [before])
         self.assertTrue(self.registry(**options, declared_count=2)["incomplete"])
@@ -231,7 +227,7 @@ class Merchant(Lab):
         self.assertEqual(set(result["revisions"]["added"]), {before, after})
         result = self.registry(dict(first, amount=4110), **options)
         self.assertEqual(
-            result["revisions"], dict(added=[], removed=[before], changed=[after])
+            result["revisions"], {"added": [], "removed": [before], "changed": [after]}
         )
         os.environ["BANK_SHOP_OWNER"] = "owner"
         foreign = self.add("other", True)
@@ -246,7 +242,8 @@ class Merchant(Lab):
         result = self.registry(self.line(bid, refund=501))[0]
         self.assertEqual(result["issues"], ["refund"])
         self.assertEqual(
-            result["differences"]["refund"], dict(expected=500, actual=501, delta=1)
+            result["differences"]["refund"],
+            {"expected": 500, "actual": 501, "delta": 1},
         )
         a, b = self.bill(True), self.bill(True)
         with s.db(True) as c:
@@ -294,7 +291,7 @@ class Merchant(Lab):
         self.assertEqual(claim(self.a), 200)
 
     def test_profile_shift_scope_and_ceiling(self):
-        args = dict(name="client", profile="cashier")
+        args = {"name": "client", "profile": "cashier"}
         preview = self.post(self.a, "shop/profile", **args)
         self.assertEqual(set(preview["add"]), {"read", "issue", "fulfill"})
         self.post(self.a, "shop/profile", **args, confirm=preview["confirm"])
@@ -302,9 +299,13 @@ class Merchant(Lab):
         self.post(self.a, "shop/limits", name="client", expires=expiry, ceiling=4100)
         clerk = self.session("client")
         bid = self.bill(client=clerk)
-        body = dict(
-            key=uid(), title="Сверх лимита", amount=4200, gateway="demo", mode="demo"
-        )
+        body = {
+            "key": uid(),
+            "title": "Сверх лимита",
+            "amount": 4200,
+            "gateway": "demo",
+            "mode": "demo",
+        }
         self.assertEqual(clerk.post("/api/bills", json=body).status_code, 403)
         self.post(self.a, "bills/" + bid + "/simulate", result="paid")
         with patch.object(s, "now", return_value=expiry):
@@ -316,23 +317,29 @@ class Merchant(Lab):
         self.assertEqual(self.get("shop/access")["client"]["rights"], ["read"])
 
     def test_cart_discount_weight_packing_and_queue(self):
-        cart = dict(
-            lines=[
-                dict(title="Печенье", sku="AA", quantity=125, grams=True, price=20000),
-                dict(title="Торт", quantity=2, price=16000, discount=2000),
+        cart = {
+            "lines": [
+                {
+                    "title": "Печенье",
+                    "sku": "AA",
+                    "quantity": 125,
+                    "grams": True,
+                    "price": 20000,
+                },
+                {"title": "Торт", "quantity": 2, "price": 16000, "discount": 2000},
             ],
-            discount=3250,
-            delivery=0,
-        )
-        order = dict(
-            order="ORD-101",
-            cart=cart,
-            title="Обед",
-            amount=29250,
-            key=uid(),
-            gateway="yookassa",
-            mode="test",
-        )
+            "discount": 3250,
+            "delivery": 0,
+        }
+        order = {
+            "order": "ORD-101",
+            "cart": cart,
+            "title": "Обед",
+            "amount": 29250,
+            "key": uid(),
+            "gateway": "yookassa",
+            "mode": "test",
+        }
         with patch.object(
             payments, "checkout", return_value=("AA", "https://yoomoney.ru/pay")
         ) as checkout:
@@ -389,7 +396,9 @@ class Merchant(Lab):
         )
         self.assertEqual(self.get("attention")["issues"], [])
         self.assertEqual(
-            self.a.post("/api/" + path, json=dict(amount=98000, fee=2000)).status_code,
+            self.a.post(
+                "/api/" + path, json={"amount": 98000, "fee": 2000}
+            ).status_code,
             400,
         )
         p = self.post(
@@ -419,14 +428,14 @@ class Merchant(Lab):
             return bid
 
         a, b = paid(100000), paid(50000)
-        first = dict(
-            reference="pay1",
-            amount=90000,
-            lines=[
-                dict(bill=a, amount=40000, fee=2500),
-                dict(bill=b, amount=49500, fee=500),
+        first = {
+            "reference": "pay1",
+            "amount": 90000,
+            "lines": [
+                {"bill": a, "amount": 40000, "fee": 2500},
+                {"bill": b, "amount": 49500, "fee": 500},
             ],
-        )
+        }
         result = self.post(self.a, "shop/payouts", **first)
         self.assertEqual(result["unallocated"], 500)
         self.assertEqual(self.post(self.a, "shop/payouts", **first), result)
@@ -456,7 +465,7 @@ class Merchant(Lab):
             "shop/payouts",
             reference="pay2",
             amount=57500,
-            lines=[dict(bill=a, amount=57500)],
+            lines=[{"bill": a, "amount": 57500}],
         )
         p = self.get("bills/" + a)
         self.assertEqual(p["difference"], 0)
@@ -467,7 +476,8 @@ class Merchant(Lab):
         bid = self.paid()
         path = "bills/" + bid
         self.post(self.a, path + "/payout", amount=4000, fee=100)
-        day = main.today()
+        # Both months in the comparison always include the first day.
+        day = main.today()[:8] + "01"
         self.post(
             self.a,
             "shop/budget",
@@ -485,17 +495,40 @@ class Merchant(Lab):
                 day=day,
                 amount=amount,
                 title="Закупка",
-                **args
+                **args,
             )["id"]
 
-        expense(500, mode="demo", category="purchase")
+        demo_id = expense(500, mode="demo", category="purchase")
         eid = expense(22200, mode="test", bill=bid, category="purchase")
         expense(20000, original=eid)
-        expense(1100, mode="test", bill=bid, category="delivery")
+        shipping = expense(1100, mode="test", bill=bid, category="delivery")
         test = self.get("business?mode=test")
         self.assertEqual(test["periods"][0]["total"], 3300)
         self.assertEqual(test["budgets"][0]["spent"], 2200)
-        self.assertEqual(self.get("business?mode=demo")["periods"][0]["total"], 500)
+        demo = self.get("business?mode=demo")
+        self.assertEqual(demo["periods"][0]["total"], 500)
+        self.assertEqual([r["id"] for r in demo["refundable"]], [demo_id])
+        self.assertEqual(
+            {r["id"]: r["available"] for r in test["refundable"]},
+            {eid: 2200, shipping: 1100},
+        )
+        self.assertEqual(
+            {r["id"]: r["mode"] for r in self.get("business")["refundable"]},
+            {demo_id: "demo", eid: "test", shipping: "test"},
+        )
+        self.assertEqual(self.get("business?mode=live")["refundable"], [])
+        wrong_mode = self.a.post(
+            "/api/expenses",
+            json={
+                "key": uid(),
+                "title": "Возврат",
+                "amount": 100,
+                "day": day,
+                "original": eid,
+                "mode": "demo",
+            },
+        )
+        self.assertEqual(wrong_mode.status_code, 409)
         self.assertEqual(self.get(path)["margin"], 700)
         self.verify(bid, "partial_refund")
         self.assertIsNone(self.get(path)["margin"])
@@ -532,17 +565,26 @@ class Merchant(Lab):
         with patch.object(
             payments, "checkout", side_effect=AssertionError("No checkout")
         ):
-            line = dict(
-                sku="A", title="", price="", quantity="3", discount="0", grams=False
-            )
-            draft = dict(
-                order="N1", title="Сервис", delivery="", discount="", lines=[line]
-            )
+            line = {
+                "sku": "A",
+                "title": "",
+                "price": "",
+                "quantity": "3",
+                "discount": "0",
+                "grams": False,
+            }
+            draft = {
+                "order": "N1",
+                "title": "Сервис",
+                "delivery": "",
+                "discount": "",
+                "lines": [line],
+            }
             self.post(self.a, "shop/draft", **draft)
             self.assertEqual(self.get("shop/draft"), draft)
             staff = self.add("clerk", False, "read/owner", "issue/owner")
             self.assertEqual(staff.get("/api/shop/draft").status_code, 404)
-            product = dict(sku="A", title="Печенье", price=4100)
+            product = {"sku": "A", "title": "Печенье", "price": 4100}
             self.assertEqual(
                 staff.post("/api/shop/products", json=product).status_code, 403
             )
@@ -556,7 +598,11 @@ class Merchant(Lab):
                 amount=4100,
                 mode="demo",
                 gateway="demo",
-                cart=dict(lines=[dict(product, quantity=1)], delivery=0, discount=0),
+                cart={
+                    "lines": [dict(product, quantity=1)],
+                    "delivery": 0,
+                    "discount": 0,
+                },
             )
             self.post(self.a, "shop/products", **dict(product, price=4200))
             path = "bills/" + order["id"]

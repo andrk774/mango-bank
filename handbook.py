@@ -217,9 +217,30 @@ SOURCES = [
     (
         "migration",
         "docs/OPERATIONS.md",
-        "2. Прогоните миграцию на копии. Версия",
+        "2. Прогоните миграцию на копии.",
         "Обновление и откат",
         "миграция схема базы",
+    ),
+    (
+        "transfer-pdf",
+        "docs/TRANSFER_RESULT.md",
+        "В истории откройте «Квитанция»",
+        "Чек и PDF",
+        "скачать чек перевода pdf квитанция",
+    ),
+    (
+        "transfer-schedule",
+        "docs/TRANSFER_RESULT.md",
+        "1. В течение пяти минут после входа",
+        "Регулярные переводы",
+        "как включить настроить автоперевод создать регулярный перевод",
+    ),
+    (
+        "transfer-cancel-schedule",
+        "docs/TRANSFER_RESULT.md",
+        "3. Откройте «Платежи» → «Предстоящие платежи»",
+        "Регулярные переводы",
+        "как выключить отключить отменить автоперевод расписание",
     ),
     (
         "rollback",
@@ -300,9 +321,47 @@ SOURCES = [
     ),
 ]
 
-IGNORED = set(
-    "как когда что кто где или нужен нужна какой какое какая сколько какого какие зачем есть если можно почему при после мне меня этом этот такое его для более мой моя всем может надо было мне уже там чем будет".split()
-)
+IGNORED = {
+    "как",
+    "когда",
+    "что",
+    "кто",
+    "где",
+    "или",
+    "нужен",
+    "нужна",
+    "какой",
+    "какое",
+    "какая",
+    "сколько",
+    "какого",
+    "какие",
+    "зачем",
+    "есть",
+    "если",
+    "можно",
+    "почему",
+    "при",
+    "после",
+    "мне",
+    "меня",
+    "этом",
+    "этот",
+    "такое",
+    "его",
+    "для",
+    "более",
+    "мой",
+    "моя",
+    "всем",
+    "может",
+    "надо",
+    "было",
+    "уже",
+    "там",
+    "чем",
+    "будет",
+}
 
 
 def words(text):
@@ -349,9 +408,14 @@ def passages():
             body = parts[-1] if len(parts) == 3 else " — ".join(parts)
         body = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", body).replace(chr(96), "")
         body = re.sub(r"^(?:\d+\.|-) ", "", body)
-        doc = dict(
-            id=key, source=source, line=line, version=VERSION, section=title, text=body
-        )
+        doc = {
+            "id": key,
+            "source": source,
+            "line": line,
+            "version": VERSION,
+            "section": title,
+            "text": body,
+        }
         yield doc, words(aliases), words(body)
 
 
@@ -391,8 +455,8 @@ class Index:
                 ranked.append((score, doc))
         ranked.sort(key=lambda item: -item[0])
         if not ranked:
-            return dict(kind="unknown")
-        return dict(kind="help", items=[v for _, v in ranked[:2]])
+            return {"kind": "unknown"}
+        return {"kind": "help", "items": [v for _, v in ranked[:2]]}
 
 
 index = Index()

@@ -54,7 +54,7 @@ def options(profile):
     settings = profiles.get(profile["name"], {}) if profiles else os.environ
     shop = settings.get("YOOKASSA_SHOP_ID", "")
     secret = settings.get("YOOKASSA_SECRET_KEY", "")
-    if shop.isdigit() and secret.startswith(("test_" if mode == "test" else "live_")):
+    if shop.isdigit() and secret.startswith("test_" if mode == "test" else "live_"):
         opts["yookassa"] = (mode, shop, secret, back)
     shop = settings.get("TBANK_TERMINAL_KEY", "")
     secret = settings.get("TBANK_PASSWORD", "")
@@ -259,7 +259,7 @@ def validate_environment():
     ):
         raise ValueError("Несовместимый режим платежей")
     for name, settings in (shops() or {"default": os.environ}).items():
-        configured = options(dict(name=name, merchant=True, example=False))
+        configured = options({"name": name, "merchant": True, "example": False})
         for gateway, fields in (
             ("yookassa", ("YOOKASSA_SHOP_ID", "YOOKASSA_SECRET_KEY")),
             ("tbank", ("TBANK_TERMINAL_KEY", "TBANK_PASSWORD")),

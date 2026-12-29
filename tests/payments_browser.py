@@ -14,9 +14,8 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
-
 import payment_qr_browser
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,7 +70,11 @@ def exercise(page, base, users):
 
     def track(req):
         path = urlsplit(req.url).path
-        if req.method == "POST" and path in ("/api/transfer", "/api/entries", "/api/bills"):
+        if req.method == "POST" and path in (
+            "/api/transfer",
+            "/api/entries",
+            "/api/bills",
+        ):
             submitted.append(path)
 
     page.on("request", track)
@@ -121,9 +124,13 @@ def exercise(page, base, users):
         page.set_viewport_size({"width": width, "height": 860})
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), width
         if width <= 414:
-            assert page.locator(".pay-rail").evaluate("r => r.scrollWidth > r.clientWidth")
+            assert page.locator(".pay-rail").evaluate(
+                "r => r.scrollWidth > r.clientWidth"
+            )
         if width in (390, 1440) and os.getenv("BANK_SHOTS"):
-            page.screenshot(path=Path(os.environ["BANK_SHOTS"]) / f"payments-{width}.png")
+            page.screenshot(
+                path=Path(os.environ["BANK_SHOTS"]) / f"payments-{width}.png"
+            )
 
     page.emulate_media(reduced_motion="reduce")
     page.click("[data-act=payNext]")
@@ -140,7 +147,9 @@ def exercise(page, base, users):
     ):
         page.click(f"[data-act={action}]")
         expect(page.locator("dialog[open]")).to_contain_text(title)
-        assert page.locator("dialog[open]").evaluate("d => d.scrollWidth<=d.clientWidth+1")
+        assert page.locator("dialog[open]").evaluate(
+            "d => d.scrollWidth<=d.clientWidth+1"
+        )
         close_dialog()
     page.set_viewport_size({"width": 390, "height": 860})
     payment_qr_browser.check(page)
@@ -244,7 +253,8 @@ def exercise(page, base, users):
 if __name__ == "__main__":
     with server() as (base, users), sync_playwright() as p:
         browser = p.chromium.launch(
-            executable_path=os.getenv("BANK_CHROMIUM", shutil.which("chromium")) or None,
+            executable_path=os.getenv("BANK_CHROMIUM", shutil.which("chromium"))
+            or None,
             args=["--disable-dev-shm-usage"],
         )
         try:
@@ -253,4 +263,6 @@ if __name__ == "__main__":
             exercise(page, base, users)
         finally:
             browser.close()
-    print("PASS payments: 9 widths, calendar, limits, tariffs, QR, search, saved drafts and isolation")
+    print(
+        "PASS payments: 9 widths, calendar, limits, tariffs, QR, search, saved drafts and isolation"
+    )

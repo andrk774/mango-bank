@@ -20,12 +20,12 @@ with TestClient(main.app,headers={'X-Mango':'1'}) as client:
     print(result['balance'])
 """
 with tempfile.TemporaryDirectory() as tmp:
-    env = dict(
-        PATH=os.environ["PATH"],
-        PAYMENT_MODE="offline",
-        BANK_HOME=tmp,
-        PYTHONDONTWRITEBYTECODE="1",
-    )
+    env = {
+        "PATH": os.environ["PATH"],
+        "PAYMENT_MODE": "offline",
+        "BANK_HOME": tmp,
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
 
     def run(root, *args):
         return subprocess.check_output(

@@ -9,6 +9,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 from test_release import Lab, uid
+
 import controls as ctl
 import merchant_schema
 import payments
@@ -54,7 +55,7 @@ class ConcurrentMigration(Lab):
     def test_future_database_untouched_and_failure_rolls_back(self):
         path = s.HOME / "candidate.db"
         with closing(sqlite3.connect(path)) as c:
-            c.execute(f"PRAGMA user_version={ctl.VERSION+1}")
+            c.execute(f"PRAGMA user_version={ctl.VERSION + 1}")
             prior = path.read_bytes()
             sql = []
             c.set_trace_callback(sql.append)
@@ -64,13 +65,15 @@ class ConcurrentMigration(Lab):
             self.assertFalse(any("CREATE" in x for x in sql))
             self.assertEqual(prior, path.read_bytes())
             c.execute("PRAGMA user_version=1")
-            with patch.object(
-                merchant_schema,
-                "SCHEMA",
-                "CREATE TABLE sentinel(value TEXT DEFAULT 'a;b'); INVALID;",
+            with (
+                patch.object(
+                    merchant_schema,
+                    "SCHEMA",
+                    "CREATE TABLE sentinel(value TEXT DEFAULT 'a;b'); INVALID;",
+                ),
+                self.assertRaises(sqlite3.OperationalError),
             ):
-                with self.assertRaises(sqlite3.OperationalError):
-                    ctl.migrate(c)
+                ctl.migrate(c)
             self.assertFalse(c.in_transaction)
             self.assertEqual(c.execute("PRAGMA user_version").fetchone()[0], 1)
             self.assertFalse(c.execute("SELECT 1 FROM sqlite_master").fetchall())
@@ -80,7 +83,7 @@ class ConcurrentMigration(Lab):
         path.mkdir()
         file = path / "bank.db"
         with closing(sqlite3.connect(file)) as c:
-            c.execute(f"PRAGMA user_version={ctl.VERSION+1}")
+            c.execute(f"PRAGMA user_version={ctl.VERSION + 1}")
         initial = file.read_bytes()
         with patch.object(s, "HOME", path), self.assertRaisesRegex(ValueError, "новее"):
             s.setup()
@@ -120,7 +123,7 @@ class MerchantAssurances(Lab):
         staff = self.session("client")
         self.assertEqual(staff.get("/api/state").json()["rights"], ["check", "read"])
         self.assertEqual(staff.get("/api/fulfillment").status_code, 403)
-        args = dict(name="client", profile="cashier")
+        args = {"name": "client", "profile": "cashier"}
         diff = self.post(self.a, "shop/profile", **args)
         self.assertEqual(diff["add"], ["fulfill", "issue"])
         self.assertEqual(diff["remove"], ["check"])
@@ -136,14 +139,14 @@ class MerchantAssurances(Lab):
         )
 
     def test_replay_during_provider_delay_and_after_interruption(self):
-        request = dict(
-            key=uid(),
-            order="order-test-93",
-            amount=1500,
-            title="Заказ",
-            mode="test",
-            gateway="yookassa",
-        )
+        request = {
+            "key": uid(),
+            "order": "order-test-93",
+            "amount": 1500,
+            "title": "Заказ",
+            "mode": "test",
+            "gateway": "yookassa",
+        }
         started = threading.Event()
         finish = threading.Event()
 
@@ -154,9 +157,10 @@ class MerchantAssurances(Lab):
             raise TimeoutError()
 
         other = self.session("owner")
-        with patch.object(
-            payments, "checkout", side_effect=interrupted
-        ) as checkout, ThreadPoolExecutor(1) as pool:
+        with (
+            patch.object(payments, "checkout", side_effect=interrupted) as checkout,
+            ThreadPoolExecutor(1) as pool,
+        ):
             first = pool.submit(lambda: self.a.post("/api/bills", json=request))
             self.assertTrue(started.wait(3))
             try:
@@ -193,11 +197,13 @@ class MerchantAssurances(Lab):
         snapshot = recovery.snapshot("shop-copy.sqlite")
         original = snapshot.read_bytes()
         target = s.HOME / "recovered"
-        with patch.object(
-            merchant_schema, "SCHEMA", "CREATE TABLE sentinel(a); INVALID;"
+        with (
+            patch.object(
+                merchant_schema, "SCHEMA", "CREATE TABLE sentinel(a); INVALID;"
+            ),
+            self.assertRaises(sqlite3.OperationalError),
         ):
-            with self.assertRaises(sqlite3.OperationalError):
-                recovery.restore(snapshot, target)
+            recovery.restore(snapshot, target)
         self.assertFalse(target.exists())
         self.assertEqual(snapshot.read_bytes(), original)
         self.assertEqual(self.a.get("/api/bills/" + bid).json()["status"], "pending")
@@ -217,11 +223,15 @@ class MerchantAssurances(Lab):
         self.assertEqual(snapshot.read_bytes(), original)
 
     def test_offline_sale_uses_no_network(self):
-        with patch.dict(os.environ, PAYMENT_MODE="offline"), patch.object(
-            socket.socket, "connect", side_effect=AssertionError("No network")
-        ) as connect, patch.object(
-            socket, "getaddrinfo", side_effect=AssertionError("No DNS")
-        ) as resolve:
+        with (
+            patch.dict(os.environ, PAYMENT_MODE="offline"),
+            patch.object(
+                socket.socket, "connect", side_effect=AssertionError("No network")
+            ) as connect,
+            patch.object(
+                socket, "getaddrinfo", side_effect=AssertionError("No DNS")
+            ) as resolve,
+        ):
             bid = self.post(
                 self.a,
                 "bills",
@@ -260,13 +270,18 @@ class MerchantAssurances(Lab):
                 title=markers[1],
                 amount=100,
                 key=uid(),
-                cart=dict(
-                    lines=[
-                        dict(sku=markers[2], title=markers[1], price=100, quantity=1)
+                cart={
+                    "lines": [
+                        {
+                            "sku": markers[2],
+                            "title": markers[1],
+                            "price": 100,
+                            "quantity": 1,
+                        }
                     ],
-                    discount=0,
-                    delivery=0,
-                ),
+                    "discount": 0,
+                    "delivery": 0,
+                },
                 mode="test",
                 gateway="yookassa",
             )

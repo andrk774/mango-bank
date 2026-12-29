@@ -97,7 +97,14 @@ def report(
         plans = {b["category"]: b["amount"] for b in budgets}
         for planned in sorted(plans.keys() - {g["category"] for g in groups}):
             groups.append(
-                dict(name=n, month=month, category=planned, income=0, spent=0, count=0)
+                {
+                    "name": n,
+                    "month": month,
+                    "category": planned,
+                    "income": 0,
+                    "spent": 0,
+                    "count": 0,
+                }
             )
         current = month == today.isoformat()[:7]
         actual = (
@@ -118,15 +125,15 @@ def report(
                 if current
                 else None
             )
-        return dict(
-            groups=groups,
-            period=dict(
-                start=day,
-                end=day.replace(day=days),
-                through=today if current else None,
-                days=days,
-            ),
-            items=rows(
+        return {
+            "groups": groups,
+            "period": {
+                "start": day,
+                "end": day.replace(day=days),
+                "through": today if current else None,
+                "days": days,
+            },
+            "items": rows(
                 c,
                 "SELECT day,category,title,amount FROM entries WHERE name=? AND substr(day,1,7)=? AND (?='' OR category=?) ORDER BY day,id LIMIT 50 OFFSET ?",
                 n,
@@ -135,4 +142,4 @@ def report(
                 category,
                 page * 50,
             ),
-        )
+        }

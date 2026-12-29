@@ -14,6 +14,7 @@ from pydantic import Field
 import insights
 import payments
 import store as s
+import transfer_schedules
 from controls import Input, event, rows, shop
 
 router = APIRouter()
@@ -54,20 +55,20 @@ def pins(req: Request, d: Pins):
 
 def summary(c, n):
     pins = c.execute("SELECT actions FROM shortcuts WHERE owner=?", (n,)).fetchone()
-    return dict(
-        pins=json.loads(pins[0]) if pins else ["find", "goals", "calendar"],
-        family_invites=c.execute(
+    return {
+        "pins": json.loads(pins[0]) if pins else ["find", "goals", "calendar"],
+        "family_invites": c.execute(
             "SELECT count(*) FROM family_access WHERE member=? AND accepted IS NULL AND expires>?",
             (n, s.now()),
         ).fetchone()[0],
-        pending=c.execute(
+        "pending": c.execute(
             """SELECT (SELECT count(*) FROM permissions p JOIN guardians g ON p.owner=g.owner AND p.helper=g.helper
                 JOIN guard_consent a ON a.owner=g.owner AND a.status='accepted'
                 WHERE p.helper=? AND p.state='pending' AND p.expires>?)
                 + (SELECT count(*) FROM guardians g JOIN guard_consent a USING(owner) WHERE helper=? AND status='invited')""",
             (n, s.now(), n),
         ).fetchone()[0],
-    )
+    }
 
 
 class Search(Input):
@@ -220,20 +221,20 @@ def find(req: Request, d: Search):
                         str(end or dt.date.max),
                     ),
                 ).fetchone()
-                statement = dict(
-                    opening=opening,
-                    credit=credit,
-                    debit=debit,
-                    closing=opening + credit - debit,
-                )
-            return dict(
-                items=found[:50],
-                more=len(found) > 50,
-                parsed=parsed,
-                totals=totals,
-                statement=statement,
-                boundary=boundary,
-            )
+                statement = {
+                    "opening": opening,
+                    "credit": credit,
+                    "debit": debit,
+                    "closing": opening + credit - debit,
+                }
+            return {
+                "items": found[:50],
+                "more": len(found) > 50,
+                "parsed": parsed,
+                "totals": totals,
+                "statement": statement,
+                "boundary": boundary,
+            }
         sql = ordered
         out = io.StringIO()
         writer = csv.writer(out, delimiter=";")
@@ -265,8 +266,8 @@ def find(req: Request, d: Search):
 def files(req: Request):
     with s.db() as c:
         n = s.user(c, req)
-        return dict(
-            imports=rows(
+        return {
+            "imports": rows(
                 c,
                 """SELECT b.name author,b.fingerprint batch,i.created,i.matches,i.skipped,i.imported,i.total,
                 count(e.id) remaining,coalesce(sum(e.amount),0) balance FROM batches b LEFT JOIN imports i
@@ -274,18 +275,18 @@ def files(req: Request):
                 WHERE b.name=? GROUP BY b.fingerprint ORDER BY i.created DESC""",
                 n,
             ),
-            months=rows(
+            "months": rows(
                 c,
                 "SELECT substr(day,1,7) month,count(*) count FROM entries WHERE name=? GROUP BY month ORDER BY month DESC",
                 n,
             ),
-            docs=rows(
+            "docs": rows(
                 c,
                 """SELECT d.ticket,d.revision,d.kind,t.topic,t.created,t.closed,t.bill FROM documents d JOIN tickets t
                    ON t.id=d.ticket WHERE t.client=? ORDER BY d.ticket DESC,d.kind,d.revision DESC""",
                 n,
             ),
-        )
+        }
 
 
 class Goal(Input):
@@ -342,10 +343,10 @@ def plans(req: Request):
             end = dt.date.fromisoformat(g["deadline"])
             months = max(1, (end.year - now.year) * 12 + end.month - now.month + 1)
             g["monthly"] = (g["target"] - g["saved"] + months - 1) // months
-        return dict(
-            goals=goals,
-            calendar=rows(c, "SELECT * FROM plans WHERE owner=? ORDER BY day,id", n),
-        )
+        return {
+            "goals": goals,
+            "calendar": rows(c, "SELECT * FROM plans WHERE owner=? ORDER BY day,id", n),
+        }
 
 
 class Plan(Input):
@@ -438,5 +439,6 @@ def panic(req: Request):
             (n,),
         )
         c.execute("DELETE FROM sessions WHERE name=?", (n,))
+        transfer_schedules.revoke(c, n)
         event(c, n, "security.freeze_all")
     return {"ok": True}

@@ -20,20 +20,20 @@ class Household(Lab):
         fid = self.post(self.a, "families", title="Лето")["id"]
         self.path = "families/" + fid
         self.url = "/api/" + self.path
-        self.row = dict(
-            key=uid(),
-            day="2027-02-01",
-            title="Поездка",
-            category="Отдых",
-            amount=-12550,
-        )
+        self.row = {
+            "key": uid(),
+            "day": "2027-02-01",
+            "title": "Поездка",
+            "category": "Отдых",
+            "amount": -12550,
+        }
 
     def invite(self, login="client"):
         return self.post(self.a, self.path + "/invite", login=login)["id"]
 
     def respond(self, invite, user=None, action="accept"):
         return (user or self.b).post(
-            "/api/families/invitations/" + invite, json=dict(action=action)
+            "/api/families/invitations/" + invite, json={"action": action}
         )
 
     def test_bound_to_recipient_and_no_private_data(self):
@@ -191,16 +191,14 @@ class PersonalInsights(Lab):
         self.assertEqual(self.a.get("/api/plans").json()["calendar"], [])
         self.assertEqual(self.b.get("/api/" + self.path).json(), [])
         path = "/api/" + self.path + "/" + suggestion["id"]
-        self.assertEqual(self.b.post(path, json=dict(accept=True)).status_code, 409)
+        self.assertEqual(self.b.post(path, json={"accept": True}).status_code, 409)
         self.assertGreaterEqual(
-            self.a.post(path, json=dict(accept="yes")).status_code, 400
+            self.a.post(path, json={"accept": "yes"}).status_code, 400
         )
         with ThreadPoolExecutor(2) as pool:
             result = list(
                 pool.map(
-                    lambda client: client.post(
-                        path, json=dict(accept=True)
-                    ).status_code,
+                    lambda client: client.post(path, json={"accept": True}).status_code,
                     [self.a, self.session("owner")],
                 )
             )
@@ -239,7 +237,7 @@ class PersonalInsights(Lab):
             )
             self.assertEqual(
                 self.a.post(
-                    "/api/" + self.path + "/" + second["id"], json=dict(accept=True)
+                    "/api/" + self.path + "/" + second["id"], json={"accept": True}
                 ).status_code,
                 409,
             )
@@ -273,13 +271,18 @@ class PersonalInsights(Lab):
             result = self.post(self.a, "find", q=q)
             self.assertEqual(
                 result["parsed"],
-                dict(q="", start="2026-12-28", end="2027-01-03", category="Кафе"),
+                {
+                    "q": "",
+                    "start": "2026-12-28",
+                    "end": "2027-01-03",
+                    "category": "Кафе",
+                },
             )
             self.assertEqual(
                 [x["title"] for x in result["items"]], ["Последний", "Первый"]
             )
             csv = (
-                self.a.post("/api/find", json=dict(q=q, download=True))
+                self.a.post("/api/find", json={"q": q, "download": True})
                 .raise_for_status()
                 .text
             )
@@ -315,9 +318,12 @@ class PersonalInsights(Lab):
             report = self.a.get("/api/report?month=2028-02").raise_for_status().json()
             self.assertEqual(
                 report["period"],
-                dict(
-                    start="2028-02-01", end="2028-02-29", days=29, through="2028-02-10"
-                ),
+                {
+                    "start": "2028-02-01",
+                    "end": "2028-02-29",
+                    "days": 29,
+                    "through": "2028-02-10",
+                },
             )
             (row,) = report["groups"]
             self.assertEqual(

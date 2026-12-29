@@ -1,8 +1,10 @@
 from typing import Literal
+
 from fastapi import APIRouter, Request
 from pydantic import Field
-from controls import Input, rows, has, require, event, track
+
 import store as s
+from controls import Input, event, has, require, rows, track
 
 router = APIRouter()
 
@@ -35,8 +37,8 @@ LESSONS = {
 
 
 def overview(c, n):
-    return dict(
-        jobs=rows(
+    return {
+        "jobs": rows(
             c,
             """SELECT j.*,a.status FROM jobs j LEFT JOIN applications a ON a.job=j.id AND a.applicant=?
         WHERE active=1 OR a.status IS NOT NULL OR (j.hr=? AND ?) ORDER BY role,team,city""",
@@ -44,7 +46,7 @@ def overview(c, n):
             n,
             has(c, n, "hr"),
         ),
-        applications=(
+        "applications": (
             rows(
                 c,
                 "SELECT a.*,j.role,j.city FROM applications a JOIN jobs j ON a.job=j.id WHERE j.hr=? AND a.status!='withdrawn' ORDER BY updated",
@@ -53,12 +55,14 @@ def overview(c, n):
             if has(c, n, "hr")
             else []
         ),
-        lessons=[
-            dict(id=k, title=v[0], question=v[1], answers=v[2])
+        "lessons": [
+            {"id": k, "title": v[0], "question": v[1], "answers": v[2]}
             for k, v in LESSONS.items()
         ],
-        done=[x[0] for x in c.execute("SELECT lesson FROM lessons WHERE name=?", (n,))],
-    )
+        "done": [
+            x[0] for x in c.execute("SELECT lesson FROM lessons WHERE name=?", (n,))
+        ],
+    }
 
 
 class Job(Input):
@@ -79,7 +83,7 @@ def post_job(req: Request, d: Job):
             "INSERT INTO jobs(role,team,city,experience,format,intern,hr) VALUES(?,?,?,?,?,?,?)",
             (*d.model_dump().values(), n),
         )
-        return dict(id=cur.lastrowid)
+        return {"id": cur.lastrowid}
 
 
 class Application(Input):
@@ -136,4 +140,4 @@ def practice(req: Request, d: Lesson):
         if ok:
             c.execute("INSERT OR IGNORE INTO lessons VALUES(?,?)", (n, d.id))
             track(c, n, "lesson." + d.id)
-        return dict(ok=ok)
+        return {"ok": ok}

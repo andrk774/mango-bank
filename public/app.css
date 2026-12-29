@@ -1182,26 +1182,6 @@ progress.over {
 .transfer-error:empty {
   display: none;
 }
-.transfer-done {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  margin-bottom: 16px;
-  background: #f2fffa;
-  border: 1px solid #b7e8d6;
-  border-radius: 16px;
-  color: #00583f;
-}
-.transfer-done .pay-check {
-  width: 32px;
-  height: 32px;
-}
-.transfer-done button {
-  margin-left: auto;
-}
-
 .guard-pressure {
   display: flex;
   align-items: flex-start;

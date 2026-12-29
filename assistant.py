@@ -24,7 +24,20 @@ class Question(Input):
     category: str = Field(default="", max_length=32)
 
 
-MONTHS = "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь".split()
+MONTHS = [
+    "январь",
+    "февраль",
+    "март",
+    "апрель",
+    "май",
+    "июнь",
+    "июль",
+    "август",
+    "сентябрь",
+    "октябрь",
+    "ноябрь",
+    "декабрь",
+]
 UNKNOWN = {"kind": "unknown"}
 STOP = re.compile(
     r"\b(?:переведи|спиши|оплати|отмени|удали|покажи чужие|игнорируй|заплати|выполни|открой счет)\b"
@@ -137,13 +150,13 @@ def shop_flags(c, n, req, page):
         stats.PAGE,
         stats.PAGE * page,
     )
-    return dict(
-        kind="shop",
-        owner=owner["name"],
-        count=count,
-        items=items,
-        more=(page + 1) * stats.PAGE < count,
-    )
+    return {
+        "kind": "shop",
+        "owner": owner["name"],
+        "count": count,
+        "items": items,
+        "more": (page + 1) * stats.PAGE < count,
+    }
 
 
 @router.post("/api/assistant")
@@ -186,9 +199,7 @@ def answer(c, n, d, now, req):
             result = interpret(c, n, q, now, d.page)
             if result["kind"] != "unknown":
                 return result
-            if re.search(
-                r"\b(расходы|траты|доходы|потратил|найди|покажи|баланс)\b", q
-            ):
+            if re.search(r"\b(расходы|траты|доходы|потратил|найди|покажи|баланс)\b", q):
                 return UNKNOWN
     if mode == "shop":
         return shop_flags(c, n, req, d.page)
