@@ -55,6 +55,7 @@ const types = {
   Зарплата: "Banknote",
 };
 const routes = {
+  internet: ["Домашний интернет", "House"],
   safety: ["Безопасность операций", "ShieldCheck"],
   serviceHub: ["Клиентские сервисы", "Wallet"],
   compare: ["Mango Compare", "ArrowRightLeft"],
@@ -178,6 +179,7 @@ function login() {
   $("#toast").hidden = true;
   revision++;
   clearDesk();
+  netHub.clear();
   data = null;
   month = "";
   view = "home";
@@ -449,7 +451,7 @@ function render(to = "") {
   if (view === "bills" && !u.merchant) view = "home";
   const activeTab = view === "send" ? "payments" : view;
   const menu = Object.entries(routes)
-    .filter(([k]) => !["compare", "send", "safety", "serviceHub"].includes(k) && (k !== "bills" || u.merchant))
+    .filter(([k]) => !["compare", "send", "safety", "serviceHub", "internet"].includes(k) && (k !== "bills" || u.merchant))
     .map(([k, [title, ico]]) =>
       btn(k, title, ico, activeTab === k ? "active" : ""),
     )
@@ -461,18 +463,18 @@ function render(to = "") {
   app.innerHTML = `<header><div class="bar">${logo}<nav>${menu}</nav><div class="profile">${btn("desk", "Сервисы", "Settings", "desklink")}<span class="avatar">${initials(u.label)}</span><b>${esc(u.label.split(" ")[0])}</b>${mini("logout", "Выйти", "LogOut")}</div></div></header>
  <main><div class="line pageTitle"><div class="actions"><h1>${view === "desk" ? "Сервисы" : view === "budget" ? "Личные финансы" : routes[view][0]}</h1>
  ${["home", "send", "payments"].includes(view) ? '<span class="pill demo">Демо-режим</span>' : ""}</div>
- ${view === "payments" ? payScanButton() : !["bills", "desk", "compare", "safety", "serviceHub"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
- ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${["home", "desk", "safety", "serviceHub"].includes(view) ? hubLinks(view) : ""}${["safety", "serviceHub"].includes(view) ? '<div class="mango-hub"><div id="bank-hub"></div></div>' : view === "compare" ? '<div id="mango-compare"></div>' : view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
- ${!["home","desk","safety","serviceHub"].includes(view) ? btn("serviceHub", "Передать шаг оператору", null, "link", "help") : ""}
+ ${view === "payments" ? payScanButton() : !["bills", "desk", "compare", "safety", "serviceHub", "internet"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
+ ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${["home", "desk", "safety", "serviceHub", "internet"].includes(view) ? hubLinks(view) : ""}${["safety", "serviceHub", "internet"].includes(view) ? '<div class="mango-hub"><div id="bank-hub"></div></div>' : view === "compare" ? '<div id="mango-compare"></div>' : view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
+ ${!["home","desk","safety","serviceHub","internet"].includes(view) ? btn("serviceHub", "Передать шаг оператору", null, "link", "help") : ""}
  <footer>${icon("ShieldCheck", 16)} Mango Bank · Учебные счета и личный учёт. Сервис не является банком.</footer></main>`;
   $("nav .active")?.setAttribute("aria-current", "page");
   if (view === "home") {
     bankCard.attachTilt($(".hero .plastic"));
     if (data.compare_home) compareHome($("main .quick"));
   }
-  if (["safety","serviceHub"].includes(view)) {
+  if (["safety","serviceHub","internet"].includes(view)) {
     const host = $("#bank-hub");
-    const renderHub = view === "safety" ? window.renderBankSafety : window.renderClientServices;
+    const renderHub = view === "internet" ? netHub.render : view === "safety" ? window.renderBankSafety : window.renderClientServices;
     Promise.resolve(renderHub(host, to)).catch(fail);
   }
   if (["home","compare"].includes(view)) showProductBanner(view).catch(() => {});
@@ -522,8 +524,14 @@ async function load(to = "", keepDraft = false, signal) {
   deskData = desk;
   data = info;
   month = info.month;
-  render(draft ? draft.recipient : to);
-  if (draft) {
+  const invoiceLink = netHub.consumeLink();
+  if (keepDraft && !invoiceLink && view === "internet" && netHub.refresh()) return;
+  if (invoiceLink) {
+    view = "internet";
+    to = invoiceLink;
+  }
+  render(draft && !invoiceLink ? draft.recipient : to);
+  if (draft && !invoiceLink) {
     $("#transfer").elements.pressure.checked = pressure;
     if (link) {
       $("#transfer").prepend(label, link);

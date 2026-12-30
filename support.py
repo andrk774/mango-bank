@@ -16,12 +16,16 @@ Kind = Literal["request", "receipt"]
 SLA = {"payment": 3600, "identity": 7200, "import": 14400, "general": 86400}
 
 
-def ticket(c, n, tid):
+def ticket(c, n, tid, req=None):
     t = c.execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone()
     if not t or not (
         t["client"] == n or t["assignee"] == n and has(c, n, "agent", t["topic"])
     ):
         s.error("Обращение не найдено", 404)
+    if t["client"] != n and req is not None:
+        import compare
+
+        compare.staff_network(req)
     return dict(t)
 
 
@@ -36,9 +40,12 @@ def message(c, tid, n, channel, text):
     )
 
 
-def queue(c, n):
-    lead = has(c, n, "lead")
-    teams = [t for t in sorted(TEAMS) if has(c, n, "agent", t)]
+def queue(c, n, req=None):
+    import compare
+
+    staff = compare.allowed(req)
+    lead = staff and has(c, n, "lead")
+    teams = [t for t in sorted(TEAMS) if has(c, n, "agent", t)] if staff else []
     return {
         "teams": teams,
         "mine": rows(c, "SELECT * FROM tickets WHERE client=? ORDER BY id DESC", n),
@@ -49,7 +56,9 @@ def queue(c, n):
             lead,
             n,
             n,
-        ),
+        )
+        if teams or lead
+        else [],
         "agents": (
             rows(c, "SELECT name,scope FROM grants WHERE role='agent' ORDER BY name")
             if teams or lead
@@ -105,11 +114,11 @@ def draft(topic, status):
 
 @router.get("/api/support/{tid}")
 def details(req: Request, tid: int):
-    from quality_benchmarks import support_guidance
+    import line_support
 
     with s.db() as c:
         n = s.user(c, req)
-        t = ticket(c, n, tid)
+        t = ticket(c, n, tid, req)
         bill = c.execute(
             "SELECT id,amount,mode,status,gateway FROM bills WHERE id=? AND name=?",
             (t["bill"], t["client"]),
@@ -119,8 +128,17 @@ def details(req: Request, tid: int):
             "SELECT kind,revision FROM documents WHERE ticket=? ORDER BY kind,revision DESC",
             tid,
         )
+        staff = n == t["assignee"]
+        line = line_support.context(c, t, staff)
+        guide = (
+            line_support.guidance(t, line, bill["status"] if bill else None)
+            if staff and not t["closed"]
+            else None
+        )
+        protected = line_support.protected(c, tid)
         return dict(
             **t,
+            line=line,
             messages=rows(
                 c,
                 "SELECT * FROM messages WHERE ticket=? OR ticket IN (SELECT source FROM merges WHERE target=?) ORDER BY at,id",
@@ -135,32 +153,25 @@ def details(req: Request, tid: int):
             ),
             candidates=rows(
                 c,
-                "SELECT id FROM tickets WHERE id!=? AND client=? AND topic=? AND bill IS ? AND closed IS NULL AND assignee IS ? ORDER BY id",
+                "SELECT id FROM tickets WHERE id!=? AND client=? AND topic=? AND bill IS ? AND closed IS NULL AND assignee IS ? AND id NOT IN (SELECT ticket FROM line_cases UNION SELECT ticket FROM line_links UNION SELECT ticket FROM line_visits) ORDER BY id",
                 tid,
                 n,
                 t["topic"],
                 t["bill"],
                 t["assignee"],
             )
-            if n == t["client"] and not t["closed"]
+            if n == t["client"] and not t["closed"] and not protected
             else [],
             payment=dict(bill) if bill else None,
             docs=docs,
             required=["request"] + (["receipt"] if bill else []),
-            draft=(
-                draft(t["topic"], bill["status"] if bill else None)
-                if n == t["assignee"]
-                else None
-            ),
-            draft_source=(
-                support_guidance(t["topic"], bill["status"] if bill else None)
-                if n == t["assignee"]
-                else None
-            ),
+            draft=guide["text"] if guide else None,
+            draft_source=guide,
         )
 
 
 class Reply(Input):
+    guide_version: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     body: str = Field(min_length=1, max_length=1200)
     channel: Literal["web", "chat", "phone"] = "chat"
 
@@ -169,11 +180,15 @@ class Reply(Input):
 def reply(req: Request, tid: int, d: Reply):
     with s.db(True) as c:
         n = s.user(c, req)
-        t = ticket(c, n, tid)
+        t = ticket(c, n, tid, req)
         if t["closed"]:
             s.error("Обращение закрыто", 409)
         if d.channel == "phone" and n != t["assignee"]:
             s.error("Только оператор", 403)
+        if d.guide_version:
+            import line_support
+
+            line_support.check_source(c, n, t, d.guide_version)
         message(c, tid, n, d.channel, d.body)
     return {"ok": True}
 
@@ -187,6 +202,10 @@ class Route(Input):
 
 @router.post("/api/support/{tid}/route")
 def route(req: Request, tid: int, d: Route):
+    import compare
+    import line_support
+
+    compare.staff_network(req)
     with s.db(True) as c:
         n = s.user(c, req)
         t = c.execute("SELECT * FROM tickets WHERE id=?", (tid,)).fetchone()
@@ -203,6 +222,8 @@ def route(req: Request, tid: int, d: Route):
             d.agent == t["client"] or not has(c, d.agent, "agent", d.topic)
         ):
             s.error("Нет такого оператора в очереди")
+        if d.topic not in ("payment", "general"):
+            line_support.require_recovery_path(c, tid)
         if not c.execute(
             "UPDATE tickets SET topic=?,assignee=?,revision=revision+1 WHERE id=? AND revision=? AND closed IS NULL",
             (d.topic, d.agent or None, tid, d.revision),
@@ -224,9 +245,13 @@ def route(req: Request, tid: int, d: Route):
 
 @router.post("/api/support/{tid}/close")
 def end(req: Request, tid: int):
+    import line_support
+
     with s.db(True) as c:
         n = s.user(c, req)
-        ticket(c, n, tid)
+        t = ticket(c, n, tid, req)
+        if not t["closed"]:
+            line_support.require_recovery_path(c, tid)
         c.execute(
             "UPDATE tickets SET closed=? WHERE id=? AND closed IS NULL", (s.now(), tid)
         )
@@ -280,7 +305,7 @@ def save(req: Request, tid: int, d: Document):
 def download(req: Request, tid: int, kind: Kind, version: int):
     with s.db(True) as c:
         n = s.user(c, req)
-        ticket(c, n, tid)
+        ticket(c, n, tid, req)
         doc = c.execute(
             "SELECT body FROM documents WHERE ticket=? AND kind=? AND revision=?",
             (tid, kind, version),
@@ -303,11 +328,15 @@ class Merge(Input):
 
 @router.post("/api/support/{tid}/merge")
 def merge(req: Request, tid: int, d: Merge):
+    import line_support
+
     with s.db(True) as c:
         n = s.user(c, req)
         a, b = ticket(c, n, tid), ticket(c, n, d.source)
         if a["client"] != n or b["client"] != n:
             s.error("Объединяет только автор", 403)
+        if line_support.protected(c, tid) or line_support.protected(c, d.source):
+            s.error("История обслуживания хранится в отдельном обращении", 409)
         if (
             tid == d.source
             or a["closed"]

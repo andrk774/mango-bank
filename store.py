@@ -124,6 +124,9 @@ def account(
                 raise ValueError("Нет пользователя")
             c.execute("DELETE FROM sessions WHERE name=?", (name,))
             revoke(c, name)
+            import internet
+
+            internet.cancel_permissions(c, owner=name)
         else:
             c.execute("INSERT INTO users VALUES(?,?,?)", (name, salt, secret))
             c.execute(

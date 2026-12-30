@@ -29,7 +29,9 @@ import family
 import handbook
 import identity
 import insights
+import internet
 import journal
+import line_support
 import operational_assurance
 import operations
 import payment_prefs
@@ -62,12 +64,15 @@ async def lifespan(app):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        await asyncio.to_thread(operational_assurance.flush_http, 1.0)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 for routes in (
     bank_safety.router,
     client_services.router,
+    internet.router,
+    line_support.router,
     compare.router,
     identity.router,
     ctl.router,

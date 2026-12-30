@@ -5,6 +5,7 @@ the existing capabilities. No request bodies, query values or provider responses
 are retained here. External monitoring and target-host evidence remain separate.
 """
 
+import asyncio
 import contextvars
 import datetime as dt
 import json
@@ -12,9 +13,12 @@ import logging
 import math
 import os
 import sqlite3
+import threading
 import time
 import uuid
+from collections import deque
 from contextlib import closing
+from functools import lru_cache
 
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
@@ -30,7 +34,7 @@ request_id = contextvars.ContextVar("bank_request_id", default=None)
 MAX_HTTP_SAMPLES = 10000
 WINDOW_SECONDS = 86400
 _observer_started = s.now()
-_last_sample_drop = None
+MAX_PENDING_HTTP = 1024
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS http_samples(
  id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,route TEXT NOT NULL,
@@ -91,8 +95,69 @@ def record_http(c, route, method, status, elapsed_ms, at, correlation):
     )
 
 
+class _HttpBuffer:
+    """Queue only sanitized observations, never bank requests or operations."""
+
+    def __init__(self, home):
+        self.path = home / "bank.db"
+        self.pending = deque()
+        self.lock = threading.Lock()
+        self.writer = threading.Lock()
+        self.last_drop = None
+
+    def add(self, sample):
+        with self.lock:
+            if len(self.pending) < MAX_PENDING_HTTP:
+                self.pending.append(sample)
+            else:
+                self.last_drop = s.now()
+                logger.warning("bank HTTP observation buffer full")
+        self.flush()
+
+    def state(self):
+        with self.lock:
+            return len(self.pending), self.last_drop
+
+    def flush(self, timeout=0.005):
+        # Concurrent requests can append while one writer commits the batch.
+        if not self.writer.acquire(blocking=timeout >= 1):
+            return
+        try:
+            with self.lock:
+                batch = tuple(self.pending)
+            if not batch:
+                return
+            try:
+                with closing(sqlite3.connect(self.path, timeout=timeout)) as c, c:
+                    for sample in batch:
+                        record_http(c, *sample)
+            except sqlite3.Error as exc:
+                if (getattr(exc, "sqlite_errorcode", 0) or 0) & 255 in (
+                    sqlite3.SQLITE_BUSY,
+                    sqlite3.SQLITE_LOCKED,
+                ):
+                    # SQLite has rolled back the whole batch. Retry on the next request or tick.
+                    return
+                with self.lock:
+                    self.last_drop = s.now()
+                logger.warning("bank HTTP observation unavailable")
+            with self.lock:
+                for _ in batch:
+                    self.pending.popleft()
+        finally:
+            self.writer.release()
+
+
+@lru_cache(maxsize=4)
+def _http_buffer(home):
+    return _HttpBuffer(home)
+
+
+def flush_http(timeout=0.005):
+    _http_buffer(s.HOME).flush(timeout)
+
+
 async def observe(req, call_next):
-    global _last_sample_drop
     correlation = uuid.uuid4().hex
     token = request_id.set(correlation)
     started = time.monotonic()
@@ -108,16 +173,8 @@ async def observe(req, call_next):
         route = getattr(req.scope.get("route"), "path", None)
         if route and route.startswith(("/api/", "/health")):
             elapsed = (time.monotonic() - started) * 1000
-            try:
-                # Observability must not wait eight seconds behind a bank write.
-                # Drop a sample on contention; do not delay the user's operation.
-                with closing(sqlite3.connect(s.HOME / "bank.db", timeout=0.05)) as c, c:
-                    record_http(
-                        c, route, req.method, status, elapsed, s.now(), correlation
-                    )
-            except sqlite3.Error:
-                _last_sample_drop = s.now()
-                logger.warning("bank HTTP observation unavailable")
+            sample = (route, req.method, status, elapsed, s.now(), correlation)
+            await asyncio.to_thread(_http_buffer(s.HOME).add, sample)
 
 
 def percentile(values, percent):
@@ -200,7 +257,8 @@ def slo_report(c):
         "SELECT at FROM observation_state WHERE name='last_capacity_prune'"
     ).fetchone()
     truncated = bool(pruned and pruned[0] >= at - WINDOW_SECONDS)
-    gap = _last_sample_drop is not None and _last_sample_drop >= at - WINDOW_SECONDS
+    pending, last_drop = _http_buffer(s.HOME).state()
+    gap = last_drop is not None and last_drop >= at - WINDOW_SECONDS
     return {
         "environment": "local_observation",
         "window_start": at - WINDOW_SECONDS,
@@ -221,13 +279,15 @@ def slo_report(c):
         "worker_age_seconds": at - heartbeat if heartbeat is not None else None,
         "window_truncated": truncated,
         "collection_gap_observed": gap,
+        "pending_http_samples": pending,
         "process_observation_seconds": max(0, at - _observer_started),
         "sufficient_observation": not truncated
         and not gap
+        and not pending
         and at - _observer_started >= WINDOW_SECONDS
         and len(samples) >= 1000
         and at - first >= WINDOW_SECONDS * 0.95,
-        "collection_limits": "best-effort local observations; contention can drop samples; no external uptime evidence",
+        "collection_limits": "best-effort local observations; volatile buffer can overflow or be lost on shutdown; no external uptime evidence",
         "targets": targets(),
         "gateway_metrics": ctl.rows(
             c,

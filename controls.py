@@ -16,7 +16,7 @@ from schema3 import SCHEMA as EXTRA
 
 router = APIRouter()
 
-VERSION = 10
+VERSION = 11
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grants(name TEXT REFERENCES profiles,role TEXT,scope TEXT,PRIMARY KEY(name,role,scope));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,event TEXT,ref TEXT,environment TEXT);
@@ -97,6 +97,8 @@ def migrate(c):
     import compare_control
     import compare_ops
     import entry_replay
+    import internet
+    import line_support
     import operational_assurance
     import planning_lab
     import shiftbook
@@ -130,6 +132,8 @@ def migrate(c):
             compare_control.SCHEMA,
             client_services.SCHEMA,
             bank_safety.SCHEMA,
+            line_support.SCHEMA,
+            internet.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.

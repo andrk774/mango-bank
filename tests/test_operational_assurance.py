@@ -41,6 +41,40 @@ class GracefulShutdown(unittest.IsolatedAsyncioTestCase):
 
 
 class Assurance(Lab):
+    def test_contention_defers_sample_until_tick_exactly_once(self):
+        with s.db(True):
+            response = self.a.get("/health")
+            self.assertEqual(response.status_code, 200)
+            rid = response.headers["X-Request-ID"]
+        settlement.tick()
+        settlement.tick()
+        with s.db() as c:
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM http_samples WHERE request_id=?", (rid,)
+                ).fetchone()[0],
+                1,
+            )
+
+    def test_bounded_queue_marks_loss_and_does_not_replay_the_request(self):
+        with patch.object(oa, "MAX_PENDING_HTTP", 1), s.db(True) as c:
+            first = self.a.get("/health").headers["X-Request-ID"]
+            with self.assertLogs("operational_assurance", level="WARNING"):
+                self.assertEqual(self.a.get("/health").status_code, 200)
+            report = oa.slo_report(c)
+            self.assertTrue(report["collection_gap_observed"])
+            self.assertFalse(report["sufficient_observation"])
+            self.assertEqual(report["pending_http_samples"], 1)
+        oa.flush_http()
+        with s.db() as c:
+            self.assertEqual(oa.slo_report(c)["pending_http_samples"], 0)
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM http_samples WHERE request_id=?", (first,)
+                ).fetchone()[0],
+                1,
+            )
+
     def test_worker_alert_uses_configured_target(self):
         with (
             patch.dict(

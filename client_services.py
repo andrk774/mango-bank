@@ -11,6 +11,7 @@ from pydantic import Field, StrictBool, model_validator
 import assistant_capacity
 import compare
 import controls as ctl
+import line_support
 import store as s
 import support
 
@@ -286,17 +287,20 @@ def screen(req: Request, tid: PathID):
 
 
 @router.get("/draft/{tid}")
-async def reply_draft(req: Request, tid: PathID):
+async def reply_draft(req: Request, tid: PathID, with_source: bool = False):
     def generate(c, n):
         t = assigned(c, n, tid, req)
         row = c.execute(
             "SELECT status FROM bills WHERE id=? AND name=?", (t["bill"], t["client"])
         ).fetchone()
         # Only topic and controlled payment status cross the drafting boundary.
-        return {
-            "ticket": tid,
-            "draft": support.draft(t["topic"], row[0] if row else None),
-        }
+        guide = line_support.guidance(
+            t, line_support.context(c, t, True), row[0] if row else None
+        )
+        result = {"ticket": tid, "draft": guide["text"]}
+        if with_source:
+            result["source"] = guide
+        return result
 
     return await assistant_capacity.read(req, generate)
 

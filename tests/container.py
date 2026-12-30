@@ -114,6 +114,22 @@ try:
     )
     assert "period" in call("/api/report?month=" + call("/api/state")["today"][:7])
     assert isinstance(call("/api/subscriptions/suggestions"), list)
+    address = call("/api/internet")["houses"][0]
+    offers = call("/api/internet/coverage", {"address": address})["offers"]
+    plan = next(x for x in offers if x["plan"] == "bay" and x["covered"])
+    assert plan["year"] == 825000
+    net = call(
+        "/api/internet/connect",
+        {"plan": plan["plan"], "revision": plan["revision"], "address": address},
+    )
+    charge = {
+        "bill": net["id"],
+        "revision": plan["revision"],
+        "expected": plan["first"],
+    }
+    receipt = call("/api/internet/pay", charge)["receipt"]
+    repeat = call("/api/internet/pay", {**charge, "channel": "qr"})
+    assert repeat["receipt"] == receipt and repeat["due"] == 0
     manage("backup", "test.sqlite")
     assert json.loads(manage("drill", "/state/test.sqlite"))["totals"]["bills"] == [
         1,

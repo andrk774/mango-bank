@@ -71,6 +71,12 @@ function openPaymentQr(onDraft) {
   }
   async function finish(text) {
     stop();
+    // Accept only an exact invoice fragment at our own origin. Never follow a scanned URL.
+    const invoice = netHub.fromQr(text);
+    if (invoice) {
+      close();
+      return act("internet", invoice).catch(fail);
+    }
     let draft;
     try {
       draft = readPaymentQr(text);

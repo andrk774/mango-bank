@@ -35,6 +35,19 @@ def maintenance(c):
         )""",
         (cutoff,),
     )
+    # Release case references in existing databases without deleting the financial record.
+    c.execute(
+        "DELETE FROM safety_calls WHERE ticket IN (SELECT id FROM tickets WHERE closed<=?)",
+        (cutoff,),
+    )
+    c.execute(
+        "DELETE FROM safety_disputes WHERE ticket IN (SELECT id FROM tickets WHERE closed<=?)",
+        (cutoff,),
+    )
+    c.execute(
+        "UPDATE net_bills SET ticket=NULL WHERE ticket IN (SELECT id FROM tickets WHERE closed<=?)",
+        (cutoff,),
+    )
     c.execute("DELETE FROM tickets WHERE closed<=?", (cutoff,))
     c.execute(
         "DELETE FROM applications WHERE status='withdrawn' AND updated<=?",
@@ -121,7 +134,7 @@ def desk(req: Request, day: dt.date | None = None):
                 )
             ]
         return dict(
-            **support.queue(c, n),
+            **support.queue(c, n, req),
             **career.overview(c, n),
             day=day,
             shop=seller,

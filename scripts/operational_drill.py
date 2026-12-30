@@ -227,6 +227,7 @@ def capacity_report(operations=100, concurrency=4):
         finally:
             for api in clients:
                 api.close()
+        assurance.flush_http(1.0)
         seconds = time.perf_counter() - started
         cpu_seconds = time.process_time() - cpu
         with s.db() as c:
@@ -237,13 +238,27 @@ def capacity_report(operations=100, concurrency=4):
             remaining = c.execute(
                 "SELECT count(*) FROM checks WHERE due IS NOT NULL OR lease IS NOT NULL"
             ).fetchone()[0]
+            samples, unique_samples = c.execute(
+                "SELECT count(*),count(DISTINCT request_id) FROM http_samples"
+            ).fetchone()
+            observations = assurance.slo_report(c)
             unique_transfers = c.execute("SELECT count(*) FROM sent").fetchone()[0]
             tables = {
                 table: c.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                 for table in ("ledger", "entries", "bills", "checks", "audit")
             }
         expected_transfers = len(range(0, operations, 4))
+        requests = (
+            2 * expected_transfers
+            + len(range(1, operations, 4))
+            + len(range(2, operations, 4))
+        )
         invariants = {
+            "http_samples_complete": samples
+            == unique_samples
+            == min(requests, assurance.MAX_HTTP_SAMPLES)
+            and not observations["collection_gap_observed"]
+            and not observations["pending_http_samples"],
             "ledger_sum_conserved": integrity["ledger"][1] == 20000000,
             "transfer_pairs_valid": True,
             "idempotent_transfers": unique_transfers == expected_transfers,
@@ -264,6 +279,9 @@ def capacity_report(operations=100, concurrency=4):
             "sqlite": sqlite3.sqlite_version,
             "workload": "equal mix: transfer+same-key replay, journal create, HTTP history/state, worker tick",
             "operations": operations,
+            "http_requests": requests,
+            "http_samples_retained": samples,
+            "http_unique_ids": unique_samples,
             "concurrency": concurrency,
             "seconds": round(seconds, 4),
             "operations_per_second": round(operations / seconds, 2),

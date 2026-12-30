@@ -25,7 +25,7 @@ function rememberStep(current) {
   }
 }
 function hubLinks(current) {
-  return `<div class="hub-nav" aria-label="Инструменты клиента">${["safety", "serviceHub"].map((k) => btn(k, routes[k][0], routes[k][1], k === current ? "primary" : "secondary")).join("")}</div>`;
+  return `<div class="hub-nav" aria-label="Инструменты клиента">${["safety", "serviceHub", "internet"].map((k) => btn(k, routes[k][0], routes[k][1], k === current ? "primary" : "secondary")).join("")}</div>`;
 }
 const hubStamp = (t) =>
   new Date(t * 1000).toLocaleString("ru-RU", {
@@ -397,9 +397,11 @@ async function showProductBanner(channel) {
             "client/" +
               (op === "context" ? "screen" : "draft") +
               "/" +
-              body.ticket,
+              body.ticket + (op === "draft" ? "?with_source=true" : ""),
           );
-          if (op === "draft") out.textContent = "Черновик · " + response.draft;
+          if (op === "draft")
+            out.innerHTML = (response.draft ? "Черновик · " + esc(response.draft) + "<br>" : "") +
+              lineCitation(response.source);
           else if (!response.context) out.textContent = "Нет разрешения";
           else {
             const c = response.context;

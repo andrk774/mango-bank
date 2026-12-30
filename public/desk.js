@@ -669,9 +669,31 @@ function deskView() {
     "</div>"
   );
 }
-async function showThread(id) {
-  const t = await api("support/" + id),
-    mine = t.client === data.user.name;
+// A slow reply must not reopen a dismissed thread or replace a different dialog.
+let threadSequence = 0;
+async function threadRequest(path, body) {
+  const seq = ++threadSequence;
+  const tick = revision;
+  const screen = view;
+  const open = modal.open;
+  const content = modal.firstElementChild;
+  const current = () =>
+    seq === threadSequence && tick === revision && screen === view &&
+    open === modal.open && content === modal.firstElementChild;
+  try {
+    const response = await api(path, body);
+    return current() ? response : null;
+  } catch (error) {
+    if (current()) throw error;
+    return null;
+  }
+}
+async function showThread(id, refresh = false) {
+  const t = await threadRequest("support/" + id);
+  if (!t) return;
+  const mine = t.client === data.user.name;
+  const writing = modal.querySelector("textarea[name=body]");
+  const channel = modal.querySelector("select[name=channel]")?.value;
   const timeline = t.messages
     .map((m) =>
       item(
@@ -725,6 +747,7 @@ async function showThread(id) {
             states[t.payment.status] + " · " + modes[t.payment.mode],
           )
         : "") +
+      lineThread(t, mine) +
       dispute(t) +
       timeline +
       "<details><summary>Документы</summary>" +
@@ -736,16 +759,9 @@ async function showThread(id) {
             ? "<p>Локальная подсказка — " +
               esc(t.draft) +
               "</p>" +
-              (t.draft_source
-                ? '<small>' + esc(t.draft_source.source_name) +
-                  ' · версия ' + esc(t.draft_source.version.slice(0, 12)) +
-                  (t.draft_source.status
-                    ? ' · для текущего состояния «' + esc(states[t.draft_source.status] || t.draft_source.status) + '»'
-                    : ' · без привязанного статуса оплаты') +
-                  '. История статуса на прошлую дату не проверяется.</small>'
-                : '') +
-              choose("draft", "Вставить черновик", id)
-            : (t.draft_source && !t.draft_source.available ? '<p>Для этой темы нет применимой подсказки.</p>' : "")) +
+              lineCitation(t.draft_source) +
+              choose("draft", "Вставить черновик", id + "/" + t.draft_source.url.split("/").pop())
+            : (t.draft_source ? lineCitation(t.draft_source) : "")) +
           textarea("body", "Сообщение без секретов") +
           selectBox(
             "Канал",
@@ -757,10 +773,25 @@ async function showThread(id) {
           choose("end", "Закрыть вопрос", id)),
     t.closed ? "" : "Отправить",
     async (d) => {
-      await api("support/" + id + "/reply", d);
-      await showThread(id);
+      const version = modal.querySelector("textarea")?.dataset.guide;
+      if (version) d.guide_version = version;
+      if (await threadRequest("support/" + id + "/reply", d))
+        await showThread(id);
     },
   );
+  const field = modal.querySelector("textarea[name=body]");
+  if (field) {
+    field.dataset.ticket = String(t.id);
+    if (refresh && writing?.dataset.ticket === field.dataset.ticket) {
+      field.value = writing.value;
+      if (writing.dataset.guide) field.dataset.guide = writing.dataset.guide;
+      if (channel) modal.querySelector("select[name=channel]").value = channel;
+    }
+    field.addEventListener("input", () => {
+      if (!field.value.trim()) delete field.dataset.guide;
+    });
+  }
+  if (mine && t.line?.visit?.active) watchLineVisit(t);
 }
 function confirmTime(titleText, path, body) {
   dialog(
@@ -1050,18 +1081,31 @@ async function deskAction(a, id) {
         textarea("body", "Вопрос без реквизитов и кодов"),
       "Отправить",
       async (d) => {
-        const t = await api("support", {
+        const form = modal.querySelector("form");
+        const t = await threadRequest("support", {
           ...d,
           ...(id ? { topic: "payment", bill: id } : {}),
         });
+        if (!t) return;
         await load();
-        await showThread(t.id);
+        if (modal.open && form?.isConnected) await showThread(t.id);
       },
     );
-  if (a === "thread") return showThread(id);
+  if (a.startsWith("line-")) return lineAction(a.slice(5), id);
+  if (a === "thread") return showThread(id, true);
   if (a === "draft") {
-    const t = await api("support/" + id);
-    modal.querySelector("textarea").value = t.draft || "";
+    const [tid, version] = id.split("/");
+    const field = modal.querySelector("textarea[name=body]");
+    if (field?.value.trim())
+      throw Error("Чтобы вставить черновик, сначала очистите поле ответа.");
+    const t = await threadRequest("support/" + tid);
+    if (!t || !field?.isConnected) return;
+    if (field.value.trim())
+      throw Error("Ваш текст сохранён в поле ответа. Черновик не вставлен.");
+    if (!t.draft || t.draft_source?.url.split("/").pop() !== version)
+      throw Error("Инструкция изменилась. Обновите обращение.");
+    field.value = t.draft;
+    field.dataset.guide = version;
     return;
   }
   if (a === "document") {
@@ -1072,14 +1116,15 @@ async function deskAction(a, id) {
       textarea("text", "Текст без платёжных реквизитов", 12000),
       "Предпросмотр",
       async (d) => {
-        const r = await api(path, { ...d, kind, preview: true });
+        const r = await threadRequest(path, { ...d, kind, preview: true });
+        if (!r) return;
         dialog(
           "Проверьте документ",
           "<pre>" + esc(r.text) + "</pre>",
           "Сохранить",
           async () => {
-            await api(path, { ...d, kind, preview: false });
-            await showThread(tid);
+            if (await threadRequest(path, { ...d, kind, preview: false }))
+              await showThread(tid);
           },
         );
       },

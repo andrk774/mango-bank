@@ -440,5 +440,8 @@ def panic(req: Request):
         )
         c.execute("DELETE FROM sessions WHERE name=?", (n,))
         transfer_schedules.revoke(c, n)
+        import internet
+
+        internet.cancel_permissions(c, owner=n)
         event(c, n, "security.freeze_all")
     return {"ok": True}

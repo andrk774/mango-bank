@@ -1,0 +1,21 @@
+.line-report {
+  border: 1px solid #1d846c52;
+  border-radius: 18px;
+  padding: 16px;
+  margin: 8px 0;
+  background: #1d846c0a;
+  overflow-wrap: anywhere;
+}
+.line-report p {
+  margin: 9px 0;
+  line-height: 1.45;
+}
+.line-report .actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.line-guide {
+  color: inherit;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}

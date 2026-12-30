@@ -442,12 +442,14 @@ def health(c):
 
 def tick():
     import compare_ops
+    import internet
     from connectors import dispatch
     from services import maintenance
 
     with s.db(True) as c:
         maintenance(c)
         compare_ops.maintenance(c)
+        internet.maintenance(c)
         dispatch(c)
         health(c)
         jobs = rows(
@@ -462,9 +464,10 @@ def tick():
         if jobs:
             health(c)
         c.execute("INSERT OR REPLACE INTO heartbeat VALUES(1,?)", (s.now(),))
-        from operational_assurance import monitor_worker
+        from operational_assurance import flush_http, monitor_worker
 
         monitor_worker(c)
+    flush_http()
 
 
 async def worker():

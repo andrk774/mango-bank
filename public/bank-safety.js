@@ -2,7 +2,11 @@
 
 // All mutations use the same signed-in profile and shop scope as the main desk.
 window.renderBankSafety = async function renderBankSafety(root) {
-  const x = await api("safety");
+  const [x, visits] = await Promise.all([
+    api("safety"),
+    api("line-support/visits", undefined, data.owner, AbortSignal.timeout(5000))
+      .catch(() => null),
+  ]);
   if (!root.isConnected) return;
   const actor = data.user.name;
   const fixed = new Map();
@@ -44,6 +48,7 @@ window.renderBankSafety = async function renderBankSafety(root) {
       <b>№ ${a.ticket} · ${esc(reasons[a.reason])}</b>
       <p>Звонок до ${esc(when(a.expires))}</p>
       ${a.acknowledged ? hint("Клиент отметил звонок") : ""}
+      ${a.reason === "support" ? choose("thread", "Обращение № " + a.ticket, a.ticket) : ""}
       ${
         a.mine && a.acknowledged
           ? ""
@@ -326,6 +331,13 @@ window.renderBankSafety = async function renderBankSafety(root) {
     '<div class="hub-grid">' +
     risk() +
     calls() +
+    card("Проверка мастера",
+      hint("Откройте обращение и сравните номер наряда с документом мастера. Проверка не разрешает оплату.") +
+      (visits?.length
+        ? visits.map((v) => hint(v.street_mask + " · " + when(v.slot)) +
+          choose("thread", "Проверить наряд · № " + v.ticket, v.ticket)).join("")
+        : hint(visits ? "Нет назначенных визитов" : "Наряды не проверены. Повторите запрос.")) +
+      choose("safety", "Обновить визиты"), "visits") +
     disputes() +
     deposits() +
     (x.merchant ? shop() : "") +

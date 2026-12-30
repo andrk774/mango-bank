@@ -52,6 +52,27 @@ def integrity(c):
             != c.execute("SELECT coalesce(sum(amount),0) FROM entries").fetchone()[0]
         ):
             raise ValueError("Неверная сумма в журнале")
+    if (
+        c.execute("PRAGMA user_version").fetchone()[0] >= 11
+        and c.execute(
+            """SELECT 1 FROM net_bills b LEFT JOIN net_receipts r ON b.id=r.bill
+               LEFT JOIN ledger l ON l.name=r.payer AND l.tx=r.tx
+               WHERE (r.bill IS NOT NULL AND (
+                    l.id IS NULL OR l.amount!=-r.amount OR l.counterparty IS NOT NULL OR l.category!='Связь'
+                    OR b.amount!=r.amount+b.external+b.discount
+                    OR (b.credited IS NULL AND b.next_check IS NULL)))
+                  OR (r.bill IS NULL AND (
+                        (b.credited IS NOT NULL AND b.amount!=b.external+b.discount)
+                     OR (b.credited IS NULL AND (b.next_check IS NOT NULL OR b.discount>0 OR b.external=b.amount))))
+                  OR (b.credited IS NULL AND b.restored IS NOT NULL)
+                  OR (b.credited IS NOT NULL AND (b.restored IS NULL)=(b.next_check IS NULL))
+               UNION ALL
+               SELECT 1 FROM ledger l LEFT JOIN net_receipts r ON r.payer=l.name AND r.tx=l.tx
+               WHERE l.category='Связь' AND l.amount<0 AND l.counterparty IS NULL AND r.bill IS NULL
+               LIMIT 1"""
+        ).fetchone()
+    ):
+        raise ValueError("Чек интернета не соответствует списанию или сумме счёта")
     return {
         k: c.execute(f"SELECT count(*),coalesce(sum(amount),0) FROM {k}").fetchone()[:]
         for k in ("ledger", "entries", "budgets", "bills")
@@ -59,6 +80,12 @@ def integrity(c):
 
 
 def sanitize(c):
+    if c.execute("PRAGMA user_version").fetchone()[0] >= 11:
+        import internet
+        import line_support
+
+        internet.cancel_permissions(c)
+        line_support.sanitize(c)
     if c.execute("PRAGMA user_version").fetchone()[0] >= 10:
         # A restore must never revive a handoff, temporary consent or authorization.
         c.execute("DELETE FROM cs_screen")

@@ -38,6 +38,15 @@ ERRORS = {
 
 def session_scope(path):
     cookie = "deployment-specific session cookie plus server-side role/object scope"
+    if path.startswith("/api/internet"):
+        if path == "/api/internet/verify":
+            return cookie + ", ops and BANK_STAFF_NETWORKS"
+        return cookie + ", own bill or scoped family access for reading and payment"
+    if path.startswith(("/api/line-support", "/api/support")):
+        return (
+            cookie
+            + ", own case or assigned support agent, staff network for staff actions"
+        )
     if path.startswith("/api/safety"):
         return (
             cookie

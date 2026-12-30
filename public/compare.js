@@ -40,7 +40,7 @@ async function comparePage(root, target) {
     (data.roles.includes("manager") ||
       data.roles.includes("ops") ||
       (data.user.merchant && data.user.name === data.owner));
-  root.innerHTML = `<div class="mc-bar actions">${action("tab", "Сравнение", "catalog")}${action("tab", "История", "history")}${action("tab", "Напоминания", "prefs")}${staff ? action("tab", "Партнёры и контроль", "ops") : ""}${info.staff_network && data.roles.includes("manager") ? action("tab", "Аналитика", "metrics") + action("tab", "Разбор и прогнозы", "control") : ""}</div>
+  root.innerHTML = `<div class="mc-bar actions">${action("tab", "Сравнение", "catalog")}${btn("internet", "Домашний интернет", "House", "secondary", "catalog")}${action("tab", "История", "history")}${action("tab", "Напоминания", "prefs")}${staff ? action("tab", "Партнёры и контроль", "ops") : ""}${info.staff_network && data.roles.includes("manager") ? action("tab", "Аналитика", "metrics") + action("tab", "Разбор и прогнозы", "control") : ""}</div>
  ${inbox.length ? `<div class="mc-reminder actions">${icon("Bell")}${inbox.map((a) => action(a.id ? "open" : "tab", a.text, a.id || "prefs", "link")).join("")}</div>` : ""}
  <div role="alert" class="mc-error"></div><div id="mc-content"></div>`;
   const body = root.querySelector("#mc-content"),
