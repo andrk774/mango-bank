@@ -6,6 +6,14 @@
 
 [Домашний интернет и сравнение тарифов](docs/INTERNET.md) · [Проверка мастера, аварии и помощь оператора](docs/LINE_SUPPORT.md)
 
+## Снимки интерфейса
+
+[Открыть галерею · 71 снимок](docs/GALLERY.md) · [Защита от повторного списания](docs/GALLERY.md#ответ-на-платёж-потерян) · [Поддержка](docs/GALLERY.md#поддержка-и-визит-мастера) · [Командировки](docs/GALLERY.md#карта-командировки)
+
+| Тарифы домашнего интернета | Проверка наряда на телефоне |
+|:---:|:---:|
+| [<img src="docs/screenshots/services/coverage-desktop.png" alt="Сравнение учебных тарифов по адресу" width="550">](docs/screenshots/services/coverage-desktop.png) | [<img src="docs/screenshots/services/visit-mobile.png" alt="Проверка номера наряда и времени визита мастера" width="185">](docs/screenshots/services/visit-mobile.png) |
+
 ## Mango Compare
 
 В «Обзоре» откройте **Mango Compare** для сравнения учебных кредитов, вкладов и стоимости эквайринга. [Запуск, история, напоминания и подключение Mango Travel](docs/COMPARE.md) · [Партнёры и контроль](docs/COMPARE_OPS.md) · [График кредита, сценарии и аналитика](docs/COMPARE_INSIGHTS.md) · [Разбор и прогнозы](docs/COMPARE_CONTROL.md)
