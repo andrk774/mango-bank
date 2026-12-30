@@ -16,7 +16,7 @@ from schema3 import SCHEMA as EXTRA
 
 router = APIRouter()
 
-VERSION = 9
+VERSION = 10
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grants(name TEXT REFERENCES profiles,role TEXT,scope TEXT,PRIMARY KEY(name,role,scope));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,actor TEXT,event TEXT,ref TEXT,environment TEXT);
@@ -91,6 +91,8 @@ def apply_schema(c, script):
 
 
 def migrate(c):
+    import bank_safety
+    import client_services
     import compare
     import compare_control
     import compare_ops
@@ -126,6 +128,8 @@ def migrate(c):
             compare.SCHEMA,
             compare_ops.SCHEMA,
             compare_control.SCHEMA,
+            client_services.SCHEMA,
+            bank_safety.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.
@@ -186,6 +190,7 @@ def change(c, n, role, scope="", grant=True, actor=None):
                 (n,),
             )
             c.execute("DELETE FROM approvals WHERE owner=?", (n,))
+            c.execute("UPDATE safety_shops SET approved_by=NULL WHERE owner=?", (n,))
             # Regranting shop access must not silently restore campaign permissions.
             c.execute("DELETE FROM mc_partners WHERE merchant=?", (n,))
             c.execute(

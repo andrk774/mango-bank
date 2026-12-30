@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import Field
 
 import analytics_local as stats
+import assistant_capacity
 import compare
 import handbook
 import insights
@@ -161,11 +162,10 @@ def shop_flags(c, n, req, page):
 
 
 @router.post("/api/assistant")
-def ask(req: Request, d: Question):
-    with s.db() as c:
-        c.execute("PRAGMA query_only=ON")
-        n = s.user(c, req)
-        return answer(c, n, d, personal.today(), req)
+async def ask(req: Request, d: Question):
+    return await assistant_capacity.read(
+        req, lambda c, n: answer(c, n, d, personal.today(), req)
+    )
 
 
 def tariff_answer(q):

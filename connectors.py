@@ -66,6 +66,7 @@ def lookup(c, scope, external):
 
 @router.post("/api/partner/orders")
 def create(req: Request, d: Order):
+    from bank_safety import authorize_demo
     from settlement import register
 
     with s.db(True) as c:
@@ -75,6 +76,7 @@ def create(req: Request, d: Order):
             if (prior["title"], prior["amount"]) != (d.title, d.amount):
                 s.error("Номер занят другим заказом", 409)
             return dict(prior)
+        authorize_demo(c, scope[0])
         bid = uuid.uuid4().hex
         c.execute(
             """INSERT INTO bills(id,name,k,amount,title,gateway,mode,store,status,created)

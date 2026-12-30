@@ -17,7 +17,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 import assistant
+import bank_safety
 import business
+import client_services
 import compare
 import compare_control
 import compare_ops
@@ -64,6 +66,8 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 for routes in (
+    bank_safety.router,
+    client_services.router,
     compare.router,
     identity.router,
     ctl.router,
@@ -371,15 +375,29 @@ def preview(req: Request, d: Transfer):
             return {"blocked": True, "warning": tg.STOP_MESSAGE, "alerts": ["pressure"]}
         at = s.now()
         target, balance, helper = party(c, profile(c, n), d, at)
-        return dict(
-            label=target["label"],
-            recipient=target["name"],
-            **tg.explain(c, n, d, balance, helper, at),
-        )
+        try:
+            decision = tg.explain(c, n, d, balance, helper, at)
+        except (TimeoutError, ConnectionError):
+            s.error("Оценка риска недоступна. Перевод не отправлен", 503)
+        return dict(label=target["label"], recipient=target["name"], **decision)
 
 
 @app.post("/api/transfer")
 def transfer(req: Request, d: Transfer):
+    return perform_transfer(req, d, review=False)
+
+
+@app.post("/api/safety/recheck")
+def recheck_transfer(req: Request, d: bank_safety.SafetyRecheck):
+    order = bank_safety.review_order(req, d)
+    if order is None:
+        return {"cancelled": True}
+    if d.action == "preview":
+        return preview(req, order)
+    return perform_transfer(req, order, review=True)
+
+
+def perform_transfer(req, d, *, review):
     key = str(d.key)
     fingerprint = tg.fingerprint(d)
     with s.db(True) as c:
@@ -405,15 +423,25 @@ def transfer(req: Request, d: Transfer):
         waiting = planning.existing_hold(c, n, d)
         if waiting:
             return {"hold": waiting}
+        waiting = bank_safety.check_review(c, n, key, fingerprint, review)
+        if waiting:
+            return waiting
+        if review:
+            ctl.require_fresh(c, req)
         at = s.now()
         target, balance, helper = party(c, profile(c, n), d, at)
         # Confirm and execute the same decision, even across a minute or UTC day boundary.
-        decision = tg.explain(c, n, d, balance, helper, at)
+        try:
+            decision = tg.explain(c, n, d, balance, helper, at)
+        except (TimeoutError, ConnectionError):
+            return bank_safety.risk_timeout(c, n, d, fingerprint, at)
         if d.expected is not None and d.expected != decision["expected"]:
             s.error(
                 "Изменились условия перевода. Проверьте получателя и согласование заново",
                 409,
             )
+        if review:
+            bank_safety.finish_review(c, n, key)
         if d.return_of:
             c.execute(
                 "INSERT OR IGNORE INTO transfer_returns VALUES(?,?,?)",
@@ -946,6 +974,8 @@ def create_bill(req: Request, d: Invoice):
             ) != (d.cart.model_dump(exclude_defaults=True) if d.cart else None):
                 s.error("Состав изменился", 409)
             return public_bill(old)
+        if d.gateway == "demo":
+            bank_safety.authorize_demo(c, p["name"])
         if c.execute(
             "SELECT 1 FROM shop_limits WHERE name=? AND owner=? AND ceiling<?",
             (actor, p["name"], d.amount),
@@ -1018,6 +1048,8 @@ def simulate(req: Request, bid: str, d: Mark):
         row = owned(c, p, bid)
         if row["gateway"] != "demo" or row["status"] != "pending":
             s.error("Недоступно для этого счёта", 409)
+        if d.result == "paid":
+            bank_safety.authorize_demo(c, p["name"])
         settlement.mark(c, row, d.result, s.user(c, req))
         return public_bill(owned(c, p, bid))
 

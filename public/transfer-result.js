@@ -9,12 +9,13 @@ const transferUI = (() => {
     hold: "Перевод на паузе",
     blocked: "Перевод остановлен",
     rejected: "Перевод отклонён",
+    review: "Перевод на проверке",
     unknown: "Статус перевода неизвестен",
     cancelled: "Перевод отменён",
   };
   function mark(kind) {
     const ok = kind === "success";
-    const waiting = ["hold", "pending", "unknown"].includes(kind);
+    const waiting = ["hold", "pending", "review", "unknown"].includes(kind);
     const shape = ok
       ? '<path class="tr-stroke" pathLength="1" d="M22 65 51 93 109 32" stroke="url(#trGradient)"/>'
       : waiting
@@ -37,6 +38,7 @@ const transferUI = (() => {
       </div>`;
     }
     const text = {
+      review: "Деньги не списаны. Оценка риска недоступна. В разделе безопасности запросите новую проверку и подтвердите перевод вручную.",
       pending: "Деньги не списаны. Помощнику нужно подтвердить заявку.",
       hold: "Деньги не списаны. Проверьте время ожидания и подтвердите перевод вручную.",
       blocked: "Деньги не списаны. Заявка на перевод не создана.",
@@ -57,6 +59,7 @@ const transferUI = (() => {
     const history = btn("transferStatus", "Проверить историю", "History", "tr-link");
     const holds = btn("v4holds", "Переводы на паузе", "CalendarDays", "tr-link");
     const approvals = btn("approvals", "Второе подтверждение", "Users", "tr-link");
+    if (kind === "review") return btn("safety", "Проверить заявку", "History", "tr-link");
     if (kind === "unknown") return history + holds + approvals;
     if (kind === "pending") return approvals;
     if (kind === "hold") return holds;
@@ -97,6 +100,7 @@ const transferUI = (() => {
     if (!current.isConnected || !modal.open) return;
     const hasId = id => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
     const states = [
+      ["review", typeof result?.review === "string" && /^[a-f0-9-]{36}$/.test(result.review)],
       ["hold", hasId(result?.hold)], ["pending", hasId(result?.pending)],
       ["cancelled", result?.cancelled === true], ["success", hasId(result?.tx)],
     ].filter(([, matched]) => matched);

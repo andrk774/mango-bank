@@ -38,6 +38,22 @@ ERRORS = {
 
 def session_scope(path):
     cookie = "deployment-specific session cookie plus server-side role/object scope"
+    if path.startswith("/api/safety"):
+        return (
+            cookie
+            + ", scoped owner or assigned support agent, ops or delegated finance by operation; staff networks for staff actions"
+        )
+    if path.startswith("/api/client"):
+        if path.startswith(("/api/client/draft/", "/api/client/screen/")):
+            return cookie + ", assigned agent for this ticket and BANK_STAFF_NETWORKS"
+        if path in {"/api/client/offers", "/api/client/offers/approve"}:
+            role = "ops" if path.endswith("/approve") else "manager"
+            return f"{cookie}, {role} and BANK_STAFF_NETWORKS"
+        if path == "/api/client/delivery":
+            return (
+                cookie
+                + ", meeting owner for receipt, manager on staff network for assignment and visit"
+            )
     staff = "/api/compare/"
     if not path.startswith(staff):
         return cookie
@@ -133,6 +149,10 @@ def build():
                 error_codes += ["404"]
             if path == "/api/login":
                 error_codes += ["401", "429"]
+            if path in ("/api/assistant", "/api/client/draft/{tid}"):
+                error_codes += ["429", "503"]
+            if path == "/api/transfer/preview":
+                error_codes += ["503"]
             if path == "/api/compare/start":
                 error_codes += ["429"]
             if path.startswith("/auth/"):
@@ -175,6 +195,12 @@ def build():
                     },
                 }
     rules = {
+        "/api/client/trips/charge": {
+            "field": "event",
+            "scope": "authenticated owner and one trip",
+            "rule": "An identical charge replays the purchase id. A changed category or amount conflicts.",
+            "retention": "stored with the purchase, including after refund",
+        },
         "/api/compare/start": {
             "field": "event",
             "scope": "authenticated owner + comparison event",
@@ -189,7 +215,7 @@ def build():
         },
         "/api/transfer": {
             "scope": "authenticated sender + transfer key",
-            "rule": "Same key and validated transfer fingerprint reuses the transaction or current hold/approval state. Note whitespace remains fingerprint-significant. A completed transfer returns the same tx; expired or changed pending state may conflict. Pressure always rejects; expected is a new-transfer condition, not part of the fingerprint.",
+            "rule": "Same key and validated transfer fingerprint reuses the transaction or current hold/approval/review state. A risk timeout leaves the request waiting for explicit review and a fresh decision. Note whitespace remains fingerprint-significant. A completed transfer returns the same tx; expired or changed pending state may conflict. Pressure always rejects; expected is a new-transfer condition, not part of the fingerprint.",
             "retention": "completed transfer keys are durable for the database lifetime; pending hold/approval validity is limited by its state and expiry",
         },
         "/api/bills": {

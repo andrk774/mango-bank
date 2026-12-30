@@ -55,6 +55,8 @@ const types = {
   Зарплата: "Banknote",
 };
 const routes = {
+  safety: ["Безопасность операций", "ShieldCheck"],
+  serviceHub: ["Клиентские сервисы", "Wallet"],
   compare: ["Mango Compare", "ArrowRightLeft"],
   home: ["Обзор", "LayoutDashboard"],
   payments: ["Платежи", "Wallet"],
@@ -170,6 +172,8 @@ function dialog(title, html, label = "", callback = null) {
   modal.scrollTop = 0;
 }
 function login() {
+  supportStep = "home";
+  supportCode = "NONE";
   clearTimeout(timer);
   $("#toast").hidden = true;
   revision++;
@@ -440,11 +444,12 @@ function invoicePage() {
   );
 }
 function render(to = "") {
+  rememberStep(view);
   const u = data.user;
   if (view === "bills" && !u.merchant) view = "home";
   const activeTab = view === "send" ? "payments" : view;
   const menu = Object.entries(routes)
-    .filter(([k]) => k !== "compare" && k !== "send" && (k !== "bills" || u.merchant))
+    .filter(([k]) => !["compare", "send", "safety", "serviceHub"].includes(k) && (k !== "bills" || u.merchant))
     .map(([k, [title, ico]]) =>
       btn(k, title, ico, activeTab === k ? "active" : ""),
     )
@@ -456,14 +461,21 @@ function render(to = "") {
   app.innerHTML = `<header><div class="bar">${logo}<nav>${menu}</nav><div class="profile">${btn("desk", "Сервисы", "Settings", "desklink")}<span class="avatar">${initials(u.label)}</span><b>${esc(u.label.split(" ")[0])}</b>${mini("logout", "Выйти", "LogOut")}</div></div></header>
  <main><div class="line pageTitle"><div class="actions"><h1>${view === "desk" ? "Сервисы" : view === "budget" ? "Личные финансы" : routes[view][0]}</h1>
  ${["home", "send", "payments"].includes(view) ? '<span class="pill demo">Демо-режим</span>' : ""}</div>
- ${view === "payments" ? payScanButton() : !["bills", "desk", "compare"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
- ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${view === "compare" ? '<div id="mango-compare"></div>' : view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
+ ${view === "payments" ? payScanButton() : !["bills", "desk", "compare", "safety", "serviceHub"].includes(view) ? `<label class="period">${icon("CalendarDays", 17)}${now}${icon("ChevronDown", 16)}<input type="month" value="${month}" aria-label="Месяц"></label>` : ""}</div>
+ ${["home", "desk", "bills"].includes(view) ? shopBar() : ""}${view === "home" ? quickBar() : ""}${view === "home" && data.notices.length ? notices() : ""}${["home", "desk", "safety", "serviceHub"].includes(view) ? hubLinks(view) : ""}${["safety", "serviceHub"].includes(view) ? '<div class="mango-hub"><div id="bank-hub"></div></div>' : view === "compare" ? '<div id="mango-compare"></div>' : view === "desk" ? deskView() : view === "home" ? home() : view === "payments" ? paymentsPage() : view === "send" ? sendForm(to) : view === "budget" ? finance() : invoicePage()}
+ ${!["home","desk","safety","serviceHub"].includes(view) ? btn("serviceHub", "Передать шаг оператору", null, "link", "help") : ""}
  <footer>${icon("ShieldCheck", 16)} Mango Bank · Учебные счета и личный учёт. Сервис не является банком.</footer></main>`;
   $("nav .active")?.setAttribute("aria-current", "page");
   if (view === "home") {
     bankCard.attachTilt($(".hero .plastic"));
     if (data.compare_home) compareHome($("main .quick"));
   }
+  if (["safety","serviceHub"].includes(view)) {
+    const host = $("#bank-hub");
+    const renderHub = view === "safety" ? window.renderBankSafety : window.renderClientServices;
+    Promise.resolve(renderHub(host, to)).catch(fail);
+  }
+  if (["home","compare"].includes(view)) showProductBanner(view).catch(() => {});
   if (view === "compare") comparePage($("#mango-compare"), to).catch(fail);
   if (view === "send") prepareTransfer($("#transfer"));
   if (view === "payments") setupPayments();
@@ -781,6 +793,7 @@ async function act(a, id, button) {
   return pilotAction(a, id);
 }
 function fail(err) {
+  supportCode = !err.status ? "NETWORK" : err.status === 403 ? "DENIED" : err.status === 409 ? "WAITING" : "VALIDATION";
   const alert = modal.open ? $("dialog [role=alert]") : $("main [role=alert]");
   if (alert) {
     alert.textContent = err.message;
@@ -802,7 +815,7 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (e.target.closest("#work-content, #mango-compare")) return;
+  if (e.target.closest("#work-content, #mango-compare, #bank-hub")) return;
   const f = e.target,
     button = f.querySelector("button:not([type=button])");
   if (!button || button.disabled) return;

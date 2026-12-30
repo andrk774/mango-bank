@@ -67,6 +67,8 @@ jobs:
           python tests/compare_browser.py
           python tests/compare_ops_browser.py
           python tests/compare_control_browser.py
+          python tests/bank_safety_browser.py
+          python tests/client_services_browser.py
           node tests/import_check.cjs
         env:
           BANK_CHROMIUM: ""

@@ -59,6 +59,16 @@ def integrity(c):
 
 
 def sanitize(c):
+    if c.execute("PRAGMA user_version").fetchone()[0] >= 10:
+        # A restore must never revive a handoff, temporary consent or authorization.
+        c.execute("DELETE FROM cs_screen")
+        c.execute("DELETE FROM cs_grants")
+        c.execute("DELETE FROM cs_delivery WHERE handed IS NULL")
+        c.execute("UPDATE safety_shops SET approved_by=NULL")
+        c.execute("UPDATE safety_calls SET closed=? WHERE closed IS NULL", (s.now(),))
+        c.execute(
+            "UPDATE safety_reviews SET state='cancelled',payload='' WHERE state='waiting'"
+        )
     if c.execute("PRAGMA user_version").fetchone()[0] >= 8:
         transfer_schedules.revoke(c)
     if c.execute("PRAGMA user_version").fetchone()[0] >= 6:
