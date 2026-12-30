@@ -113,12 +113,21 @@ def exercise(browser, base, users):
         )
     # Resume a delayed thread response after navigation. No stale modal should open.
     agent.click("dialog [data-act=close]")
+    # A badge refresh can already have restored the form on the old page.
+    # Wait for navigation to replace the hub before choosing a reason.
+    old_hub = agent.locator("#bank-hub").element_handle()
     agent.locator(".hub-nav [data-act=safety]").first.click()
-    action = agent.locator("#safe-calls [data-act=thread]")
-    # Revoking the visit ends its safety call. Start a new call before testing navigation.
-    agent.wait_for_selector("#safe-calls [name=reason]")
-    agent.select_option("#safe-calls [name=reason]", "support")
-    agent.click("#safe-calls [data-operation=calls] button")
+    agent.wait_for_function("hub => !hub.isConnected", arg=old_hub)
+    # Revoking the visit ends its safety call. Start a new call for this ticket.
+    form = agent.locator("#safe-calls form:has([name=reason])")
+    form.locator("[name=ticket]").select_option(str(ticket))
+    form.locator("[name=reason]").select_option("support")
+    with agent.expect_response("**/api/safety/calls*") as started:
+        form.locator("button[type=submit]").click()
+    assert started.value.ok
+    assert started.value.request.post_data_json["reason"] == "support"
+    action = agent.locator(f'#safe-calls [data-act=thread][data-id="{ticket}"]')
+    expect(action).to_be_visible()
     held = []
     url = base + f"/api/support/{ticket}"
     agent.route(url, lambda route: held.append(route))
