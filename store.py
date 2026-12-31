@@ -124,6 +124,10 @@ def account(
                 raise ValueError("Нет пользователя")
             c.execute("DELETE FROM sessions WHERE name=?", (name,))
             revoke(c, name)
+            c.execute(
+                "UPDATE transfer_stop SET release_at=NULL, version=version+1 WHERE owner=?",
+                (name,),
+            )
             import internet
 
             internet.cancel_permissions(c, owner=name)

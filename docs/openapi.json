@@ -849,6 +849,108 @@
         "title": "CreateEntry",
         "type": "object"
       },
+      "Creation": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "default": 0,
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Budget",
+            "type": "integer"
+          },
+          "daily": {
+            "default": 0,
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Daily",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "kind": {
+            "enum": [
+              "trip",
+              "lesson"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_.-]{1,39}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Names",
+            "type": "array"
+          },
+          "no": {
+            "default": "Сверьте вычисления",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "No",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "steps": {
+            "items": {
+              "enum": [
+                "add",
+                "discount",
+                "split",
+                "interest"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "yes": {
+            "default": "Ответ верный",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Yes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "names",
+          "title"
+        ],
+        "title": "Creation",
+        "type": "object"
+      },
       "Daily": {
         "additionalProperties": false,
         "properties": {
@@ -1027,6 +1129,111 @@
           "amount"
         ],
         "title": "Entry",
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "accept",
+              "decline",
+              "withdraw",
+              "expense",
+              "extend",
+              "approve",
+              "deny",
+              "submit",
+              "mark",
+              "publish",
+              "practice",
+              "snapshot",
+              "restore",
+              "delete",
+              "branch"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "amount": {
+            "default": 0,
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "answer": {
+            "default": 0,
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Answer",
+            "type": "integer"
+          },
+          "answers": {
+            "items": {
+              "maximum": 100000000.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 8,
+            "title": "Answers",
+            "type": "array"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_.-]{1,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Note",
+            "type": "string"
+          },
+          "step": {
+            "default": 1,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Step",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2147483648.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "version"
+        ],
+        "title": "Event",
         "type": "object"
       },
       "Evidence": {
@@ -1349,6 +1556,18 @@
                 "type": "null"
               }
             ]
+          },
+          "checkout_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkout Revision"
           },
           "confirm_live": {
             "default": false,
@@ -2132,6 +2351,54 @@
         "title": "Pack",
         "type": "object"
       },
+      "Palette": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "enum": [
+              "#0a3452",
+              "#006957",
+              "#562d74",
+              "#952c4e",
+              "#935316"
+            ],
+            "title": "A",
+            "type": "string"
+          },
+          "b": {
+            "enum": [
+              "#0a3452",
+              "#006957",
+              "#562d74",
+              "#952c4e",
+              "#935316"
+            ],
+            "title": "B",
+            "type": "string"
+          },
+          "finish": {
+            "enum": [
+              "matte",
+              "gloss"
+            ],
+            "title": "Finish",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 24,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "a",
+          "b",
+          "finish"
+        ],
+        "title": "Palette",
+        "type": "object"
+      },
       "Part": {
         "additionalProperties": false,
         "properties": {
@@ -2525,6 +2792,33 @@
         "title": "Profile",
         "type": "object"
       },
+      "ProtectionChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "stop",
+              "request",
+              "release",
+              "protect_calls",
+              "allow_calls"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "version"
+        ],
+        "title": "ProtectionChange",
+        "type": "object"
+      },
       "Provenance": {
         "additionalProperties": false,
         "properties": {
@@ -2612,6 +2906,77 @@
           "approved"
         ],
         "title": "Publish",
+        "type": "object"
+      },
+      "PurchaseNote": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "exclusiveMaximum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "place": {
+            "default": "",
+            "enum": [
+              "",
+              "Квартира",
+              "Дача",
+              "Дом",
+              "Студия",
+              "Гараж"
+            ],
+            "title": "Place",
+            "type": "string"
+          },
+          "remind": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "uses": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Uses",
+            "type": "integer"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "warranty": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty"
+          }
+        },
+        "required": [
+          "version",
+          "start",
+          "amount",
+          "uses"
+        ],
+        "title": "PurchaseNote",
         "type": "object"
       },
       "QualityReview": {
@@ -3697,6 +4062,24 @@
         "title": "Search",
         "type": "object"
       },
+      "SecondOpinion": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "pause",
+              "pass"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "SecondOpinion",
+        "type": "object"
+      },
       "Selection": {
         "additionalProperties": false,
         "properties": {
@@ -4082,6 +4465,86 @@
           "amount"
         ],
         "title": "Transfer",
+        "type": "object"
+      },
+      "TransferFeedback": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "pressure",
+              "false_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reference"
+        ],
+        "title": "TransferFeedback",
+        "type": "object"
+      },
+      "Trial": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "enum": [
+              "large",
+              "series",
+              "cooldown",
+              "change",
+              "velocity",
+              "pressure"
+            ],
+            "title": "First",
+            "type": "string"
+          },
+          "minute_cost": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Minute Cost",
+            "type": "integer"
+          },
+          "miss_cost": {
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Miss Cost",
+            "type": "integer"
+          },
+          "percent": {
+            "maximum": 100.0,
+            "minimum": 60.0,
+            "title": "Percent",
+            "type": "integer"
+          },
+          "second": {
+            "enum": [
+              "large",
+              "series",
+              "cooldown",
+              "change",
+              "velocity",
+              "pressure"
+            ],
+            "title": "Second",
+            "type": "string"
+          }
+        },
+        "required": [
+          "percent",
+          "miss_cost",
+          "minute_cost",
+          "first",
+          "second"
+        ],
+        "title": "Trial",
         "type": "object"
       },
       "Trip": {
@@ -4620,6 +5083,57 @@
           "opening"
         ],
         "title": "Wallet",
+        "type": "object"
+      },
+      "Wish": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "review": {
+            "format": "date",
+            "title": "Review",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "amount",
+          "review"
+        ],
+        "title": "Wish",
+        "type": "object"
+      },
+      "Withdrawal": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "bill": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Bill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bill",
+          "amount"
+        ],
+        "title": "Withdrawal",
         "type": "object"
       },
       "business__Budget": {
@@ -31254,6 +31768,188 @@
         "x-authentication": "configured partner Bearer, HTTPS and server-side owner/partner scope; no browser session"
       }
     },
+    "/api/partner/orders/{external}/withdraw": {
+      "post": {
+        "description": "Invalidate one pending Travel demo bill before replacing its quotation.",
+        "operationId": "withdraw_travel_api_partner_orders__external__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external",
+            "required": true,
+            "schema": {
+              "title": "External",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdrawal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Интеграция или рабочий процесс недоступны. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "PartnerBearer": []
+          }
+        ],
+        "summary": "Withdraw Travel",
+        "x-authentication": "configured partner Bearer, HTTPS and server-side owner/partner scope; no browser session"
+      }
+    },
     "/api/payment-prefs": {
       "get": {
         "operationId": "get_preferences_api_payment_prefs_get",
@@ -36079,6 +36775,1665 @@
           }
         ],
         "summary": "Privacy",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/protection": {
+      "get": {
+        "operationId": "view_api_protection_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "View",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      },
+      "post": {
+        "operationId": "change_api_protection_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Change",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/protection/feedback": {
+      "post": {
+        "operationId": "feedback_api_protection_feedback_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Feedback",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/protection/opinion": {
+      "post": {
+        "operationId": "opinion_api_protection_opinion_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondOpinion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Opinion",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope, ops and BANK_STAFF_NETWORKS"
+      }
+    },
+    "/api/protection/trial": {
+      "post": {
+        "operationId": "trial_api_protection_trial_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Trial",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/purchases": {
+      "get": {
+        "operationId": "list_purchases_api_purchases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "List Purchases",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/purchases/entry/{entry}": {
+      "post": {
+        "operationId": "annotate_api_purchases_entry__entry__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "title": "Entry",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Annotate",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/purchases/wish": {
+      "post": {
+        "operationId": "delay_api_purchases_wish_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Wish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Delay",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/purchases/wish/{wish}/remove": {
+      "post": {
+        "operationId": "discard_api_purchases_wish__wish__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wish",
+            "required": true,
+            "schema": {
+              "title": "Wish",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Discard",
         "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
       }
     },
@@ -45006,6 +47361,905 @@
           }
         ],
         "summary": "State",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/study": {
+      "get": {
+        "operationId": "rooms_api_study_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Rooms",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      },
+      "post": {
+        "operationId": "create_api_study_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Creation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Create",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/study/palette": {
+      "post": {
+        "operationId": "paint_api_study_palette_post",
+        "parameters": [
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Palette"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Paint",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      }
+    },
+    "/api/study/{key}": {
+      "get": {
+        "operationId": "read_api_study__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{20}$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Read",
+        "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
+      },
+      "post": {
+        "operationId": "event_api_study__key__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{20}$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Защита запросов браузерного клиента; не замена сессии.",
+            "in": "header",
+            "name": "X-Mango",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Некорректный формат или недопустимое значение. Применимость зависит от операции."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Вход отсутствует или сессия истекла. Применимость зависит от операции."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Недостаточно прав, чужой контекст или запрос отклонён защитой origin. Применимость зависит от операции."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Объект не найден, недоступен или токен просмотра истёк. Применимость зависит от операции."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Конфликт состояния, версии, условий или ключа повторного запроса. Применимость зависит от операции."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Размер тела запроса превышает допустимый предел. Применимость зависит от операции."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Поля запроса не прошли проверку схемы. Применимость зависит от операции."
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Требуется повторное подтверждение сеанса. Применимость зависит от операции."
+          }
+        },
+        "security": [
+          {
+            "BrowserSession": []
+          },
+          {
+            "LocalBrowserSession": []
+          }
+        ],
+        "summary": "Event",
         "x-authentication": "deployment-specific session cookie plus server-side role/object scope"
       }
     },

@@ -4,6 +4,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
+import protection
 import store as s
 import transfer_guard as tg
 
@@ -30,6 +31,7 @@ def destination(c, who, recipient):
         s.error("Получатель не найден", 404)
     if target["name"] == who["name"]:
         s.error("Выберите другого получателя")
+    protection.enforce(c, who["name"])
     if who["frozen"]:
         s.error("Демо-карта заморожена", 409)
     return target

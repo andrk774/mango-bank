@@ -216,6 +216,7 @@ async function guardAction(a, id, button) {
       ) +
         item(r.at ? stamp(r.at) : r.day, "Номер перевода · " + r.tx) +
         item("Комиссия", rub(r.fee, true)) +
+        bankAccess.handed() + btn("largeReceipt","Печать крупно",null,"secondary") +
         btn("trPdf", "Скачать PDF", "Download", "primary", r.tx) +
         (r.amount < 0 && !r.is_return
           ? btn("trRepeat", "Повторить", "RefreshCw", "secondary", r.tx) +
@@ -228,8 +229,9 @@ async function guardAction(a, id, button) {
               : "") +
             choose("guardErase", "Скрыть комментарий у меня", r.tx)
           : "") +
+        (r.amount < 0 ? choose("protectFeedback", "Сообщить о давлении", r.tx) : "") +
         choose("workCase", "Обратиться по переводу", r.tx) +
-        "<p>Без движения реальных денег.</p>",
+        "<p>Без движения реальных денег. Код справки Mango AI · MB-07</p>",
     );
   }
   if (a === "guardErase") {

@@ -245,7 +245,7 @@ async function planningLab(root) {
   function renderFX(q) {
     fxQuote = q;
     renderOutput(`
-      ${summary([["Отдаю", cents(q.amount)], ["Получаю", foreign(q.foreign, q.currency)]])}
+      ${summary([["Отдаю · российские рубли (RUB)", cents(q.amount)], [q.currency==="USD"?"Получаю · доллары США (USD)":"Получаю · евро (EUR)", foreign(q.foreign, q.currency)]])}
       <p>1 ${esc(q.currency)} = ${cents(q.rate)} · Курс от ${time(q.at)}<br>Действует до ${time(q.expires)}</p>
       <form data-pl-form="fxConfirm">
         ${confirm("Я проверил курс и обе суммы")}

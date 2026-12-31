@@ -47,6 +47,8 @@ def session_scope(path):
             cookie
             + ", own case or assigned support agent, staff network for staff actions"
         )
+    if path == "/api/protection/opinion":
+        return cookie + ", ops and BANK_STAFF_NETWORKS"
     if path.startswith("/api/safety"):
         return (
             cookie

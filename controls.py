@@ -101,6 +101,9 @@ def migrate(c):
     import line_support
     import operational_assurance
     import planning_lab
+    import study
+    import protection
+    import purchases
     import shiftbook
     import transfer_schedules
     import validation_lab
@@ -134,6 +137,9 @@ def migrate(c):
             bank_safety.SCHEMA,
             line_support.SCHEMA,
             internet.SCHEMA,
+            study.SCHEMA,
+            protection.SCHEMA,
+            purchases.SCHEMA,
         ):
             apply_schema(c, script)
         # One tracking row per legacy bill. Creation isn't a payment timestamp.

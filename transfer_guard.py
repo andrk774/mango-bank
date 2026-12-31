@@ -217,7 +217,16 @@ class Assessment(NamedTuple):
         return bool(self.mandatory or self.alerts)
 
 
-def assess(amount, *, delay_active, first_large, previous, threshold, pressure):
+def assess(
+    amount,
+    *,
+    delay_active,
+    first_large,
+    previous,
+    threshold,
+    pressure,
+    early_percent=EARLY_PERCENT,
+):
     """Only observable facts enter this decision. Mandatory holds are unconditional."""
     mandatory = []
     alerts = []
@@ -234,7 +243,7 @@ def assess(amount, *, delay_active, first_large, previous, threshold, pressure):
         total = previous + amount
         if total >= threshold:
             mandatory.append("series")
-        if first_large and total * 100 >= threshold * EARLY_PERCENT:
+        if first_large and total * 100 >= threshold * early_percent:
             alerts.append("velocity")
     return Assessment(tuple(mandatory), tuple(alerts))
 

@@ -166,6 +166,7 @@ function close() {
 }
 function dialog(title, html, label = "", callback = null) {
   handler = callback;
+  bankAccess.place();
   modal.innerHTML = `<div class="line"><h2 id="dialog-title">${esc(title)}</h2>${mini("close", "Закрыть", "X")}</div>
  <form id="action">${html}<div role="alert"></div>${label ? `<button class="primary" type="submit">${esc(label)}</button>` : ""}</form>`;
   if (!modal.open) modal.showModal();
@@ -211,7 +212,7 @@ function transactions(items, personal = false) {
       const i = Object.keys(types).indexOf(e.category),
         amount = (e.amount > 0 ? "+" : "−") + rub(Math.abs(e.amount));
       return `<div class="entry"><div class="symbol c${i < 0 ? 5 : i % 6}">${icon(i < 0 ? "ReceiptText" : types[e.category], 21)}</div>
- <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category)} · ${date(e.day)}${e.counterparty ? " · @" + esc(e.counterparty) : ""}</small>${!personal && e.counterparty ? btn("guardReceipt", "Квитанция", null, "link", e.tx) : ""}</div>
+ <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category)} · ${date(e.day)}${e.counterparty ? " · @" + esc(e.counterparty) : ""}</small>${personal && e.amount<0 ? btn("buyerEdit","Условия покупки",null,"link",e.id) : ""}${!personal && e.counterparty ? btn("guardReceipt", "Квитанция", null, "link", e.tx) : ""}</div>
  <b class="value ${e.amount > 0 ? "positive" : ""}">${amount}</b>${personal ? mini("v4edit", "Изменить запись", "Pencil", e.id) + mini("remove", "Удалить запись", "Trash2", e.id) : ""}</div>`;
     })
     .join("");
@@ -226,7 +227,7 @@ function historyDialog(reset = false) {
   dialog("История демо-счёта", `<p>Демо-счёт @${esc(data.user.name)} · ${esc(month)}. Фильтры действуют внутри выбранного месяца.</p>
     <div class="two">${field("С даты", "from", 'type="date"', saved.from)}${field("По дату", "to", 'type="date"', saved.to)}</div>
     <label>Категория<select name="history-category"><option value="">Все категории</option>${categories.map((c) => `<option value="${esc(c)}"${c === saved.category ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-    <button type="button" id="history-reset">Сбросить фильтры</button><p id="history-count" role="status"></p><div id="history-results"></div>
+    ${bankAccess.handed()}<button type="button" id="history-reset">Сбросить фильтры</button><p id="history-count" role="status"></p><div id="history-results"></div>
     ${data.history.length === 500 ? "<p>Доступны последние 500 операций выбранного месяца.</p>" : ""}`);
   const form = modal.querySelector("#action");
   const refresh = () => {
@@ -281,7 +282,7 @@ function home() {
  <div class="actions">${btn("send", "Перевести", "ArrowUpRight", "white") + btn("card", data.user.frozen ? "Заморожена" : "Моя карта", "CreditCard", "glass")}</div></div>
  ${bankCard.render(data.user.suffix, "home", data.card_design)}</section>
  <section class="panel summary">${title("Расходы", "<small>Демо-счёт</small>")}${chart(data.expenses)}</section>
- <section class="panel recent">${title("Последние операции", btn("history", "Все", "ChevronRight", "link"))}${transactions(data.history.slice(0, 5))}</section>
+ <section class="panel recent">${data.purchases_due?buyerTools.badge():""}${title("Последние операции", btn("history", "Все", "ChevronRight", "link"))}${transactions(data.history.slice(0, 5))}</section>
  <div class="stack"><section class="panel">${title("Быстрый перевод")}${contacts()}</section>
  <section class="panel guide"><div class="symbol c0">${icon("PieChart", 24)}</div><h2>Личный бюджет</h2><p>Добавьте расходы или загрузите выписку. Демо-переводы учитываются отдельно.</p>${btn("budget", "Открыть финансы", "ArrowRight", "link")}</section></div>
  </div>`;
@@ -291,13 +292,22 @@ function transferField(name, title, attrs, value = "") {
   return `<label for="${id}">${title}
     <span class="transfer-input"><input id="${id}" name="${name}" value="${esc(value)}" aria-describedby="${id}-error" ${attrs}>
     ${name === "amount" ? '<span aria-hidden="true">₽</span>' : ""}</span>
-    </label><small class="transfer-error" id="${id}-error" aria-live="polite"></small>`;
+    </label><small class="transfer-error" id="${id}-error"></small>`;
 }
 function transferError(input, text) {
   input.setAttribute("aria-invalid", String(Boolean(text)));
-  document.getElementById(input.id + "-error").textContent = text;
+  const description = document.getElementById(input.id + "-error");
+  // When validation moves focus, aria-describedby already supplies the error.
+  // Only request a separate announcement when focus stays in the field.
+  if (document.activeElement === input && text) {
+    description.setAttribute("aria-live", "polite");
+  } else {
+    description.removeAttribute("aria-live");
+  }
+  description.textContent = text;
 }
 function prepareTransfer(form) {
+  bankAccess.setup(form);
   form.addEventListener(
     "invalid",
     (e) => {
@@ -312,6 +322,12 @@ function prepareTransfer(form) {
     },
     true,
   );
+  const words = form.querySelector("#amount-words");
+  const readAmount=()=>{
+    try { words.textContent=transferInWords(money(form.elements.amount.value)); }
+    catch { words.textContent=""; }
+  };
+  form.elements.amount.addEventListener("input",readAmount);
   form.addEventListener("input", (e) => {
     if (e.target.matches(".transfer-input input")) {
       transferError(e.target, "");
@@ -319,7 +335,36 @@ function prepareTransfer(form) {
     }
   });
 }
+// A centered dialog moves by about half of an inserted margin. When its
+// height is capped it stops moving, so measure after every adjustment.
+function separateConfirmation(button, previous) {
+  button.disabled = true;
+  const clearance = 12;
+  const intersects = (box) =>
+    previous.left < box.right && previous.right > box.left &&
+    previous.top - clearance < box.bottom && previous.bottom + clearance > box.top;
+  const adjust = () => {
+    if (!button.isConnected) return;
+    const box = button.getBoundingClientRect();
+    if (!intersects(box)) return;
+    // Prefer moving up if there is no room below the user's previous tap.
+    if (innerHeight-previous.bottom < box.height+clearance) {
+      button.style.marginBottom = Math.ceil(2*(box.bottom-previous.top+clearance))+"px";
+      if (!intersects(button.getBoundingClientRect())) return;
+      button.style.marginBottom = "";
+    }
+    const delta = Math.ceil(2*(previous.bottom + clearance - box.top));
+    button.style.marginTop = (parseFloat(getComputedStyle(button).marginTop)+delta)+"px";
+  };
+  adjust();
+  setTimeout(()=>{
+    if (!button.isConnected) return;
+    adjust();
+    button.disabled=false;
+  },600);
+}
 async function reviewTransfer(form, d) {
+  const originalButton=form.querySelector("button.primary").getBoundingClientRect();
   let amount;
   try {
     amount = money(d.amount);
@@ -378,9 +423,9 @@ async function reviewTransfer(form, d) {
     field.focus();
     return;
   }
-  dialog(
+  const confirm = () => dialog(
     "Подтвердите перевод",
-    `<span class="pill demo">Учебные средства</span><h1>${rub(args.amount, true)}</h1><b class="confirm-recipient">${esc(to.label)} · @${esc(to.recipient)}</b><p>Комиссия 0 ₽ · Итого к списанию <strong>${rub(args.amount, true)}</strong></p><p>Остаток после списания <strong>${rub(to.after)}</strong></p><p>${esc(d.note)}</p>${d.return_of ? item("Возврат по операции", d.return_of) : ""}${guardPreview(to)}${to.helper ? "<small>Нужно подтверждение @" + esc(to.helper) + "</small>" : ""}`,
+    `<span class="pill demo">Учебные средства</span><h1>${rub(args.amount, true)}</h1><p>${transferInWords(args.amount)}</p><b class="confirm-recipient">${esc(to.label)} · @${esc(to.recipient)}</b><p>Комиссия 0 ₽ · Итого к списанию <strong>${rub(args.amount, true)}</strong></p><p>Остаток после списания <strong>${rub(to.after)}</strong></p><p>${esc(d.note)}</p>${d.return_of ? item("Возврат по операции", d.return_of) : ""}${guardPreview(to)}${to.helper ? "<small>Нужно подтверждение @" + esc(to.helper) + "</small>" : ""}`,
     to.pause
       ? "Поставить на паузу"
       : to.helper
@@ -388,17 +433,25 @@ async function reviewTransfer(form, d) {
         : "Перевести",
     () => transferUI.submit({ ...args, expected: to.expected }, to.label),
   );
+  const finish = () => {
+    const previous = modal.querySelector("[type=submit]")?.getBoundingClientRect() || originalButton;
+    confirm();
+    if (to.pause || to.repeat || to.similar.length || to.alerts?.length || form.querySelector("#stepby").checked)
+      separateConfirmation(modal.querySelector("[type=submit]"), previous);
+  };
+  if (form.querySelector("#stepby").checked) return bankAccess.step(to,args,finish);
+  finish();
 }
 function sendForm(to = "") {
   return `<div class="grid"><section class="panel">${title("Перевод по логину", btn("payments", "Все платежи", "Wallet", "link"))}<form id="transfer">
  ${transferField("recipient", "Получатель", 'required pattern="[a-z][a-z0-9_.\\-]{1,39}" placeholder="Логин без @" maxlength="40"', to)}
- ${transferField("amount", "Сумма, ₽", 'inputmode="decimal" placeholder="0,00" required maxlength="14"')}${transferField("note", "Сообщение", 'maxlength="80" placeholder="Необязательно"')}
+ ${transferField("amount", "Сумма, ₽", 'inputmode="decimal" placeholder="0,00" required maxlength="14"')}<small id="amount-words" aria-live="polite"></small>${bankAccess.options()}${transferField("note", "Сообщение", 'maxlength="80" placeholder="Необязательно"')}
  <label class="guard-pressure"><input type="checkbox" name="pressure" autocomplete="off">
  <span>Меня торопят или я перевожу по просьбе незнакомца<small>Отметьте, чтобы остановить перевод и получить подсказку.</small></span></label>
  <p>Доступно на демо-счёте · ${rub(data.balance)}</p><div role="alert"></div>
  ${data.user.frozen ? btn("card", "Разморозить карту", "Snowflake", "primary") : '<button class="primary">Проверить перевод</button>'}
  ${btn("paySave", "Сохранить шаблон", "Copy", "secondary")}${choose("guardSettings", "Антифрод и лимиты")}${choose("trList", "Автопереводы")}</form></section>
- <div class="stack"><section class="panel">${title("Получатели")}${contacts()}</section><section class="panel">${title("Переводы за месяц")}${transactions(data.history.filter((e) => e.category === "Переводы").slice(0, 6))}</section></div></div>`;
+ <div class="stack">${bankProtection.section()}<section class="panel">${title("Получатели")}${contacts()}</section><section class="panel">${title("Переводы за месяц")}${transactions(data.history.filter((e) => e.category === "Переводы").slice(0, 6))}</section></div></div>`;
 }
 function budgets() {
   return (
@@ -426,7 +479,7 @@ function finance() {
     .join("")}</div>
  <div class="grid"><section class="panel recent">
  ${title("Личные операции", btn("add", "Добавить", "Plus", "primary"))}
- <div class="actions csv">${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
+ <div class="actions csv">${btn("calcOpen","Финансовая мастерская","ChartPie","secondary")}${buyerTools.badge()}${btn("studyIndex","Группы с отдельным входом","Users","secondary")}${btn("lesson","Групповой урок","Users","secondary")}${btn("mission","Командировка","CalendarDays","secondary")}${btn("tripBudget","Импорт из Travel","Upload","secondary")}${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
  <div class="actions">${btn("compare", "Mango Compare", "ArrowRightLeft", "link") + btn("report", "Отчёт и прогноз", "ChartPie", "link")}${btn("family", "Семейный журнал", "Users", "link")}${btn("calendar", "Подписки", "CalendarDays", "link")}</div>${transactions(data.entries, true)}${t.count > 500 ? "<p>Показано 500 операций. Весь месяц доступен в CSV.</p>" : ""}</section>
  <div class="stack"><section class="panel">${title("Бюджеты", btn("budgetEdit", "Лимит", "Plus", "link"))}${budgets()}</section>
  <section class="panel summary">${title("По категориям")}${chart(data.personal)}</section></div></div>`;
@@ -469,6 +522,7 @@ function render(to = "") {
  <footer>${icon("ShieldCheck", 16)} Mango Bank · Учебные счета и личный учёт. Сервис не является банком.</footer></main>`;
   $("nav .active")?.setAttribute("aria-current", "page");
   if (view === "home") {
+    bankAccess.paint($(".hero .plastic"));
     bankCard.attachTilt($(".hero .plastic"));
     if (data.compare_home) compareHome($("main .quick"));
   }
@@ -607,6 +661,15 @@ async function changed(msg) {
   message(msg);
 }
 async function act(a, id, button) {
+  if (["atelier","resetPalette","switchHand","largeReceipt"].includes(a)) return bankAccess.act(a);
+  if (a.startsWith("buyer"))return buyerTools.act(a,id,button);
+  if (a.startsWith("study"))return bankStudy.act(a,id);
+  if (a.startsWith("lesson"))return classroom.act(a,id);
+  if (a.startsWith("mission"))return missionLab.act(a,id);
+  if (a === "tripBudget") return bankTravel.open();
+  if (a === "calcOpen") return bankWorkshop.open(id);
+  if (a === "calcGroup") return bankWorkshop.groupView(id);
+  if (a.startsWith("protect")) return bankProtection.act(a,id,button);
   if (a === "workCase") {
     close();
     view = "desk";
@@ -733,6 +796,9 @@ async function act(a, id, button) {
   if (a === "issue" || a === "clone") {
     const base = a === "clone" ? await api("bills/" + id) : null;
     const request = key();
+    const merchant = data.owner;
+    const checkout_revision = data.checkout_revision;
+    const gateways = { ...data.gateways };
     dialog(
       "Новый счёт",
       field(
@@ -764,7 +830,9 @@ async function act(a, id, button) {
       "Продолжить",
       async (d) => {
         v4read(d);
-        const mode = data.gateways[d.gateway],
+        if (merchant !== data.owner || checkout_revision !== data.checkout_revision)
+          throw Error("Условия оплаты изменились. Создайте новый черновик.");
+        const mode = gateways[d.gateway],
           amt = money(d.amount);
         dialog(
           "Проверьте счёт",
@@ -776,14 +844,23 @@ async function act(a, id, button) {
               amount: amt,
               mode,
               key: request,
+              checkout_revision,
               confirm_live: mode === "live",
-            });
+            }, merchant);
             await load();
             detail(await api("bills/" + b.id));
           },
         );
       },
     );
+    const titleInput=modal.querySelector("[name=title]");
+    titleInput?.addEventListener("paste",e=>{
+      const raw=e.clipboardData?.getData("text")||"";
+      if(modal.querySelector("[name=gateway]")?.value==="demo" && /(?:\d[ -]?){13,19}|пароль\s*[:=]/iu.test(raw)){
+        e.preventDefault();
+        modal.querySelector("[role=alert]").textContent="Используйте вымышленные данные, например «Учебный заказ 15». Не вставляйте реквизиты и пароли.";
+      }
+    });
     return v4sync();
   }
   if (a === "copy") {

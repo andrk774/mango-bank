@@ -42,6 +42,8 @@ const bankCard = (() => {
           <svg class="card-signal" viewBox="0 0 36 42" fill="none" stroke="white" stroke-linecap="round" stroke-width="3.4"><path d="M5 15q4 6 0 12M12 11q6 10 0 20M19 7q8 14 0 28M26 3q10 18 0 36"/></svg>
           ${chip}
           <span class="card-number"><span>••••</span><span>••••</span><span>••••</span><span>${digits}</span></span>
+          ${detail ? '<span class="card-cap" hidden></span>' : ""}
+          ${!demo && data.user.frozen ? '<span class="card-frozen">Заморожена</span>' : ""}
           <span class="card-series">${designs[style]} · DEMO</span>${seal}
         </span>
         ${
@@ -143,9 +145,23 @@ const bankCard = (() => {
       )
         throw Error();
       if (!stage.isConnected) return;
+      if(limits.daily && !hidden) {
+        const cap=stage.querySelector(".card-cap");
+        cap.hidden=false;
+        const meter=document.createElement("progress");
+        meter.max=limits.daily;
+        meter.value=Math.max(0,limits.daily-limits.spent);
+        cap.textContent="Лимит · "+rub(meter.value);
+        cap.append(meter);
+        bankAccess.updateMeter(meter);
+      }
       label.textContent = `За день · ${limits.daily ? rub(limits.daily) : "лимит не задан"}\n${limits.daily ? "Осталось · " + rub(Math.max(0, limits.daily - limits.spent)) : "Отправлено · " + rub(limits.spent)}\nПауза за минуту · ${limits.minute ? rub(limits.minute) : "не задана"}`;
     } catch {
       label.textContent = "Лимиты недоступны. Откройте карту повторно.";
+    }
+    if(stage.isConnected) {
+      const summary=modal.querySelector(".card-readable");
+      if(summary)summary.textContent=label.textContent;
     }
     if (stage.isConnected && stage.dataset.back === "true")
       stage.setAttribute("aria-label", backLabel(stage));
@@ -175,7 +191,9 @@ const bankCard = (() => {
         <b>${frozen ? "Карта заморожена" : "Карта активна"}</b>
         ${btn("guardSettings", "Лимиты", "Settings", "link")}
       </div>
-      <p class="card-help">Заморозка блокирует исходящие демо-переводы. Входящие остаются доступны.</p>`,
+      <details><summary>Лимиты крупным шрифтом</summary><p class="card-readable">Загружаем лимиты…</p></details>
+      ${btn("atelier","Ателье карты","CreditCard","secondary")}
+      <p class="card-help">Заморозка блокирует исходящие демо-переводы. Входящие остаются доступны. Можно смотреть историю и выставлять счета магазина. Если подошёл срок автоперевода, расписание встанет на паузу. Разморозка не снимает экстренную остановку.</p>`,
       frozen ? "Разморозить" : "Заморозить",
       async () => {
         await api("card", { frozen: !frozen });
@@ -199,6 +217,7 @@ const bankCard = (() => {
     }
     function choose(id) {
       if (saving) return;
+      bankAccess.paint(stage,null);
       stage.dataset.design = id;
       stage.querySelector(".card-series").textContent = designs[id] + " · DEMO";
       for (const button of choices)
@@ -249,6 +268,7 @@ const bankCard = (() => {
         );
         if (result.design !== id || data?.user.name !== owner) throw Error();
         data.card_design = id;
+        bankAccess.resetPalette();
         const preview = app.querySelector(".hero .plastic");
         if (preview) {
           preview.dataset.design = id;
@@ -269,6 +289,7 @@ const bankCard = (() => {
       }
     };
     choose(active);
+    bankAccess.paint(stage);
     readLimits(stage);
   }
   return { render, loginArt, loginReady, attachTilt, open };

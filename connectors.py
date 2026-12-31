@@ -211,3 +211,28 @@ def dispatch(c):
             "UPDATE inbox SET delivered=? WHERE bill=? AND kind=? AND ref=?",
             (s.now(), item["bill"], item["kind"], item["ref"]),
         )
+
+
+class Withdrawal(Input):
+    bill: str = Field(pattern=r"^[a-f0-9]{32}$")
+    amount: int = Field(strict=True, gt=0, le=100000000)
+
+
+@router.post("/api/partner/orders/{external}/withdraw")
+def withdraw_travel(req: Request, external: str, d: Withdrawal):
+    """Invalidate one pending Travel demo bill before replacing its quotation."""
+    from settlement import mark
+
+    with s.db(True) as c:
+        scope = partner(c, req)
+        if scope[1] != "travel":
+            s.error("Требуется доступ Mango Travel", 403)
+        row = lookup(c, scope, external)
+        if not row:
+            s.error("Заказ не найден", 404)
+        if (row["mode"] != "demo" or row["id"] != d.bill or row["amount"] != d.amount
+                or row["status"] not in ("pending", "cancelled")):
+            s.error("Счёт изменился. Сверьте статус и сумму.", 409)
+        if row["status"] == "pending":
+            mark(c, row, "cancelled", scope[0])
+        return dict(lookup(c, scope, external))

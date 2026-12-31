@@ -327,6 +327,7 @@ async function v4holds() {
             " до " +
             new Date(h.expires * 1000).toLocaleTimeString("ru-RU"),
           choose("v4stop", "Отменить перевод", h.id) +
+            choose("protectAppeal", "Оспорить паузу", h.id) +
             (h.ready <= x.now
               ? choose("v4send", "Подтвердить перевод", h.id)
               : ""),

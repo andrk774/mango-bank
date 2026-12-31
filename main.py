@@ -39,6 +39,9 @@ import payments
 import personal
 import planning
 import planning_lab
+import study
+import protection
+import purchases
 import services
 import settlement
 import shiftbook
@@ -88,6 +91,9 @@ for routes in (
     planning.router,
     tg.router,
     transfer_schedules.router,
+    study.router,
+    protection.router,
+    purchases.router,
     family.router,
     insights.router,
     assistant.router,
@@ -259,7 +265,12 @@ def state(req: Request, month: str = ""):
             p["example"],
             n,
         )
+        safety_state = protection.status(c, n)
+        safety_state.pop("now")
         return dict(
+            palettes=study.designs(c,n),
+            protection=safety_state,
+            purchases_due=purchases.due(c, n),
             user={**dict(p), "merchant": bool(owner)},
             card_design=c.execute(
                 "SELECT COALESCE((SELECT design FROM card_designs WHERE name=?),'ocean')",
@@ -325,6 +336,7 @@ def state(req: Request, month: str = ""):
                 m,
             ),
             gateways={k: v[0] for k, v in opts.items()},
+            checkout_revision=checkout_revision(owner, opts),
             bills=(
                 [
                     (
@@ -356,6 +368,7 @@ def card_design(req: Request, d: CardDesign):
                ON CONFLICT(name) DO UPDATE SET design=excluded.design""",
             (s.user(c, req), d.design),
         )
+        c.execute("UPDATE palettes SET active=0 WHERE owner=?", (s.user(c, req),))
     return {"design": d.design}
 
 
@@ -709,6 +722,7 @@ def edit_entry(req: Request, id: int, d: Entry):
             dict(values, name=s.user(c, req), id=id),
         ).rowcount:
             s.error("Запись не найдена", 404)
+        purchases.clear_stale(c, id, values)
         return {"ok": True}
 
 
@@ -920,7 +934,20 @@ def export(req: Request, month: str, category: str = ""):
     )
 
 
+def checkout_revision(owner, opts):
+    # No keys, passwords or payment URLs leave the server.
+    return s.digest(
+        repr(
+            (
+                owner["name"] if owner else "",
+                sorted((gateway, cfg[0], cfg[1]) for gateway, cfg in opts.items()),
+            )
+        )
+    )
+
+
 class Invoice(Input):
+    checkout_revision: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     cart: operations.Cart | None = None
     order: str = Field(
         default="", pattern=r"^(?:[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9._/-]{0,63})?$"
@@ -953,7 +980,15 @@ def create_bill(req: Request, d: Invoice):
         p = merchant(c, req, "issue")
         if d.mode == "live" and not d.confirm_live:
             s.error("Подтвердите рабочий режим", 403)
-        cfg = payments.enabled(c, p).get(d.gateway)
+        opts = payments.enabled(c, p)
+        if d.checkout_revision is not None and d.checkout_revision != checkout_revision(
+            p, opts
+        ):
+            s.error(
+                "Режим оплаты или магазин изменился. Закройте черновик и обновите страницу.",
+                409,
+            )
+        cfg = opts.get(d.gateway)
         if not cfg or d.mode != cfg[0]:
             s.error("Провайдер или режим недоступен", 409)
         old = c.execute(

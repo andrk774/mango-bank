@@ -12,6 +12,7 @@ function openAssistant() {
   <button type="submit" class="primary" aria-label="Спросить">${icon("Send")}</button></div></div>
   <div class="ai-options">${btn("aiForecast", "Прогноз", "TrendingUp")}${btn("aiChanges", "Сравнить", "ChartPie")}
   ${btn("aiReview", "Проверить расходы", "ShieldCheck")}${data.owner && data.rights.includes("check") ? btn("aiShop", "Сигналы магазина", "ReceiptText") : ""}</div>
+  <div class="ai-options">${choose("aiGlossary","Словарь")}${choose("aiWeeks","Сравнить недели")}</div>
   <div id="ai-out" aria-live="polite" tabindex="-1"></div>
   </div>`,
     "",
@@ -40,7 +41,8 @@ async function askAssistant(args) {
   $("#action [role=alert]").textContent = "";
   area.innerHTML = "<small>Проверяю данные…</small>";
   try {
-    const answer = await api("assistant", request);
+    const code=(request.q||"").trim().toUpperCase();
+    const answer = Object.hasOwn(aiCodes,code)?{kind:"code",code}:await api("assistant", request);
     if (!area.isConnected || !modal.open || area.request !== request) return;
     area.innerHTML =
       '<section data-kind="' +
@@ -56,7 +58,15 @@ async function askAssistant(args) {
         ? choose("aiPage", "Далее", String((request.page || 0) + 1))
         : "") +
       "</div>" +
-      choose("assistant", "Новый вопрос");
+      choose("assistant", "Новый вопрос") +
+      choose("aiFeedback","Сообщить об ошибке");
+    // Only copies starting inside the active answer receive the educational label.
+    area.oncopy = e => {
+      const selection=window.getSelection();
+      if(!e.clipboardData || selection?.isCollapsed || !area.contains(selection?.anchorNode))return;
+      e.clipboardData.setData("text/plain","Учебный пример Mango Bank · "+selection.toString());
+      e.preventDefault();
+    };
     area.focus({ preventScroll: true });
     modal.scrollTop = 0;
     if (
@@ -74,6 +84,9 @@ function aiAction(a, id) {
   if (a === "assistant") return openAssistant();
   const args = $("#ai-out")?.request;
   switch (a) {
+    case "aiGlossary":return aiGlossary();
+    case "aiFeedback":return aiFeedback();
+    case "aiWeeks":return aiWeeks();
     case "aiPage":
       return askAssistant({ ...args, page: Number(id) });
     case "aiExample":
@@ -229,6 +242,7 @@ function aiChanges(x) {
 }
 function aiRender(x) {
   switch (x.kind) {
+    case "code":return item("Справка · "+x.code,aiCodes[x.code]);
     case "quote": {
       const name = {
         loan: "К возврату без страховки",
@@ -274,7 +288,7 @@ function aiRender(x) {
           ? "<p>Доходы " + rub(x.income) + " · расходы " + rub(x.spent) + "</p>"
           : "") +
         "<small>Личный журнал · записей " +
-        x.count +
+        x.count + " · показано на странице " + x.items.length +
         (x.term ? (x.category ? " · категория" : " · по названию") : "") +
         "</small>" +
         aiEntries(x.items)
@@ -350,7 +364,7 @@ function aiRender(x) {
       );
     case "help":
       return (
-        "<h3>Из справки Mango Bank</h3>" +
+        "<h3>Из справки Mango Bank</h3><small>Просмотр · " + esc(data.today) + " UTC</small>" +
         x.items
           .map(
             (hit, i) =>
@@ -365,6 +379,7 @@ function aiRender(x) {
               hit.line +
               " · " +
               esc(hit.version) +
+              (hit.version !== aiEdition ? " · Версия справки отличается от кабинета, инструкция может быть устаревшей." : "") +
               "</small></article>" +
               (i ? "</details>" : ""),
           )
@@ -372,7 +387,62 @@ function aiRender(x) {
       );
     default:
       return empty(
-        "Не нашёл надёжного ответа. Уточните тему или период, например «Расходы за прошлую неделю». Помощник не выполняет платежи.",
+        "Не нашёл надёжного ответа. Уточните тему или период, например «Расходы за прошлую неделю». Помощник не выполняет платежи. Доступен только ваш личный журнал. Данные других пользователей закрыты.",
       );
   }
 }
+
+// The browser's handbook compatibility version. A newer server may send a different one.
+const aiEdition="0.5.0";
+function aiGlossary() {
+  const terms=[
+    ["Аннуитет","Равные платежи. Из 10 000 ₽ первого взноса 2 000 ₽ могут пойти на проценты, остальные 8 000 ₽ уменьшают долг."],
+    ["Капитализация","На вкладе 1 000 ₽ при 10% годовых за первый год станет 1 100 ₽, за второй год — 1 210 ₽."],
+    ["Франшиза","При ущербе 30 000 ₽ и безусловной франшизе 5 000 ₽ до применения лимита остаётся 25 000 ₽."],
+    ["Процентный пункт","Рост ставки с 10% до 12% равен двум процентным пунктам или 20% относительно прежней ставки."],
+    ["Комиссия","За услугу с комиссией 2% от 5 000 ₽ потребуется заплатить дополнительно 100 ₽."],
+  ];
+  dialog("Словарь Mango AI", "<p>Учебные примеры</p>"+terms.map(([t,example])=>
+    "<details><summary>"+t+"</summary><p>"+example+"</p></details>").join("")+choose("assistant","Новый вопрос"));
+}
+async function aiWeeks() {
+  const area=$("#ai-out"), req={};
+  area.request=req;
+  area.textContent="Сравниваю периоды…";
+  try {
+    const results=[];
+    // One local assistant request at a time, including on small installations.
+    for (const span of ["прошлую неделю","последние 7 дней"]) {
+      if(!area.isConnected || !modal.open || area.request!==req)return;
+      const report=await api("assistant",{q:"Расходы за "+span});
+      if(report.kind!=="summary")throw Error("Сравнение сейчас недоступно");
+      results.push(item(span==="прошлую неделю"?"Прошлая календарная неделя":"Семь дней по сегодня",
+        aiRange(report.start,report.end)+" · "+rub(report.spent)+" · записей "+report.count));
+    }
+    if(area.isConnected && modal.open && area.request===req)area.innerHTML=results.join("")+choose("assistant","Новый вопрос");
+  } catch(err){
+    if(!area.isConnected || area.request!==req)return;
+    area.replaceChildren();
+    throw err;
+  }
+}
+function aiFeedback() {
+  const labels={math:"Ошибка расчёта",date:"Неверный период",guide:"Ошибка справки",other:"Другое"};
+  dialog("Сообщить об ошибке","<p>В поддержку отправятся только тип ошибки и версия Mango AI. Обращение связано с вашим профилем. Текст вопроса и ответа не отправляется.</p>"+
+    selectBox("Ошибка","reason",labels,"math"),"Отправить отчёт",async d=>{
+      if(!Object.hasOwn(labels,d.reason))return;
+      const ticket=await api("support",{topic:"general",body:"Mango AI "+aiEdition+" · "+labels[d.reason]});
+      dialog("Отчёт принят",choose("thread","Обращение № "+ticket.id,ticket.id));
+    });
+}
+
+// Labels for local transfer outcomes. They carry no transaction or account identifiers.
+const aiCodes={
+ "MB-01":"Ответ сервера не получен. Проверьте историю, заявки и переводы на паузе до новой попытки.",
+ "MB-02":"Остановка по риску. Не повторяйте перевод по чужой просьбе. Позвоните получателю по ранее сохранённому номеру.",
+ "MB-03":"Перевод на паузе. Откройте список переводов на паузе и проверьте получателя до ручного решения.",
+ "MB-04":"Отказ. Сверьте сумму, состояние карты и лимиты переводов. При сомнениях обратитесь в поддержку.",
+ "MB-05":"Идёт проверка. Откройте раздел безопасности и дождитесь результата до новой попытки.",
+ "MB-06":"Нужен второй участник. Сверьте статус в разделе «Второе подтверждение».",
+ "MB-07":"Демо-перевод проведён. Если получатель незнаком, откройте квитанцию и свяжитесь с поддержкой. Не отправляйте повторный перевод."
+};

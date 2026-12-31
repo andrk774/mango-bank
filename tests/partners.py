@@ -139,6 +139,23 @@ print(bill[0])
         assert book("", "pending") == bid
         call("/api/bills/" + bid + "/simulate", result="paid")
         assert book(bid, "succeeded") == bid
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
+import integrations as ext
+order=dict(pay_key='travel-'+'6'*32,total=1000,payment=None)
+order['payment']=ext.payment(order)[0]
+assert ext.mango_payment(order, withdraw=True)[2]=='canceled'
+assert ext.mango_payment(order, withdraw=True)[2]=='canceled'
+assert ext.payment(order)[2]=='canceled'
+""",
+            ],
+            check=True,
+            cwd=TRAVEL,
+            env=travel_env,
+        )
         node = """
 import {openOrders} from './src/orders.mjs';
 import assert from 'node:assert/strict';
@@ -172,11 +189,12 @@ try {
         )
         bills = call("/api/state")["bills"]
         assert sorted((r["mode"], r["amount"], r["status"]) for r in bills) == [
+            ("demo", 100000, "cancelled"),
             ("demo", 100000, "paid"),
             ("demo", 200000, "pending"),
         ]
         print(
-            "PASS HTTPS loopback · Travel 1000 RUB paid once, Bot 6500 RUB → deposit 2000 RUB"
+            "PASS HTTPS loopback · Travel 1000 RUB paid once, second bill withdrawn twice, Bot 6500 RUB → deposit 2000 RUB"
         )
     finally:
         proc.terminate()

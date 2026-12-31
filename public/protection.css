@@ -1,0 +1,235 @@
+.protection {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.protection p,
+.prot-score p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.protection .protect-stop {
+  background: #fff0ee;
+  color: #9b2226;
+  border: 1px solid #f4c7c1;
+  font-weight: 750;
+}
+.prot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 10px;
+}
+.prot-score {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #f1f4ff;
+  overflow-wrap: anywhere;
+}
+.prot-score:last-child {
+  background: #e5f6ef;
+}
+#prot-memo li {
+  margin: 0 0 12px;
+}
+@media print {
+  body:has(#modal[open] #prot-memo)
+    :is(#app, #toast, #modal .line, #modal button) {
+    display: none !important;
+  }
+  body:has(#prot-memo) #modal[open] {
+    position: static;
+    overflow: visible;
+    box-shadow: none;
+    width: auto;
+    max-width: none;
+    max-height: none;
+  }
+  #modal:has(#prot-memo)::backdrop {
+    background: transparent;
+  }
+}
+.card-cap,
+.card-frozen {
+  position: absolute;
+  top: 31%;
+  right: 7%;
+  max-width: 65%;
+  background: #0d214de8;
+  color: white;
+  border-radius: 1.6cqw;
+  font-size: 3cqw;
+  padding: 1cqw 2cqw;
+  line-height: 1.25;
+}
+.card-cap progress {
+  display: block;
+  height: 0.95cqw;
+  margin: 1cqw 0 0.5cqw;
+  accent-color: #68ffcb;
+  width: 30cqw;
+}
+.card-frozen {
+  top: 34%;
+  font-weight: 800;
+  padding-left: 6cqw;
+  background: repeating-linear-gradient(-45deg, #fff 0 2px, #172044 2px 5px)
+    left top / 4cqw 100% no-repeat #172044;
+}
+.card-front:has(.card-frozen) .card-cap {
+  display: none;
+}
+.card-back-label {
+  font-size: 4.6cqw;
+}
+.card-readable {
+  white-space: pre-line;
+  font-size: 1.15rem;
+  line-height: 1.7;
+}
+#amount-words:empty {
+  display: none;
+}
+.card-back-label::before {
+  content: "DEMO · ";
+}
+.model-inputs,
+.model-results {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+.model-inputs p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.model-row {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: #f3f6fb;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.model-row strong {
+  font-variant-numeric: tabular-nums;
+}
+.model-row progress {
+  margin: 0;
+  accent-color: #096852;
+}
+.model-results:empty {
+  display: none;
+}
+.model-results {
+  scroll-margin-top: 16px;
+}
+.fabric {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fabric div,
+.tone .card-side.card-front {
+  background: linear-gradient(150deg, var(--tone-a), var(--tone-b));
+}
+.fabric div {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  color: white;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.fabric div + div,
+.tone:not(.tone-matte) .card-front {
+  box-shadow:
+    inset 1px 5px 3px #ffffff80,
+    inset -4px -5px 3px #0003;
+}
+.tone .card-front .card-art,
+.tone .card-front::after {
+  display: none;
+}
+.wide-sample {
+  outline: 2px dashed currentColor;
+  padding: 10px;
+  font-size: 1.55rem;
+  overflow-wrap: anywhere;
+}
+#palettes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#palettes button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wide-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wide-pad button {
+  min-height: 48px;
+  font-size: 1.25rem;
+}
+#pad-read {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px;
+  background: #eff6ff;
+  color: #132e45;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+#transfer-access summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#modal.lefty #history-results .entry .grow {
+  order: -1;
+}
+#modal.lefty #action > button:not([type="submit"]) {
+  justify-self: start;
+  align-self: flex-start;
+  justify-content: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  text-align: left;
+}
+@media print {
+  body:has(#modal.large-copy) :is(#app, #toast, #modal button) {
+    display: none !important;
+  }
+  #modal.large-copy[open] {
+    position: static;
+    overflow: visible;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    box-shadow: none;
+    background: white;
+  }
+  #modal.large-copy::backdrop {
+    background: transparent;
+  }
+  #modal.large-copy :is(h2, p, small, b, span, strong) {
+    color: black !important;
+    font-size: 19pt !important;
+    overflow-wrap: anywhere;
+  }
+  #modal.large-copy #action > div:not([role="alert"]) {
+    border: 2px solid black;
+    padding: 12px;
+    break-inside: avoid;
+  }
+}

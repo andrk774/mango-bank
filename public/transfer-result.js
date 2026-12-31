@@ -41,13 +41,14 @@ const transferUI = (() => {
       review: "Деньги не списаны. Оценка риска недоступна. В разделе безопасности запросите новую проверку и подтвердите перевод вручную.",
       pending: "Деньги не списаны. Помощнику нужно подтвердить заявку.",
       hold: "Деньги не списаны. Проверьте время ожидания и подтвердите перевод вручную.",
-      blocked: "Деньги не списаны. Заявка на перевод не создана.",
+      blocked: "Деньги не списаны. Заявка на перевод не создана. Если пишет знакомый, позвоните сами по сохранённому номеру. Уточните сумму и цель. Не используйте номер из сообщения.",
       rejected: "Проверьте условия перевода перед новой попыткой.",
       unknown: "Ответ сервера не получен. Сверьте историю и заявки, прежде чем повторять перевод.",
       cancelled: "Заявка закрыта без списания.",
     };
+    const code={unknown:"MB-01",blocked:"MB-02",hold:"MB-03",rejected:"MB-04",review:"MB-05",pending:"MB-06"}[kind];
     return `<div class="tr-info">${r.recipient ? "<b>@" + esc(r.recipient) + "</b>" : ""}
-      ${r.warning ? "<p>" + esc(r.warning) + "</p>" : ""}<p>${text[kind]}</p></div>`;
+      ${r.warning ? "<p>" + esc(r.warning) + "</p>" : ""}<p>${text[kind]}</p>${code?"<small>Код для Mango AI · "+code+"</small>":""}</div>`;
   }
   function actions(kind, r) {
     if (kind === "success") {
@@ -59,6 +60,7 @@ const transferUI = (() => {
     const history = btn("transferStatus", "Проверить историю", "History", "tr-link");
     const holds = btn("v4holds", "Переводы на паузе", "CalendarDays", "tr-link");
     const approvals = btn("approvals", "Второе подтверждение", "Users", "tr-link");
+    if (kind === "blocked") return btn("protectChange","Остановить все переводы","ShieldCheck","tr-link","stop");
     if (kind === "review") return btn("safety", "Проверить заявку", "History", "tr-link");
     if (kind === "unknown") return history + holds + approvals;
     if (kind === "pending") return approvals;
@@ -68,6 +70,7 @@ const transferUI = (() => {
   }
   function show(kind, r = {}) {
     const ok = kind === "success";
+    if(ok && r.tx && modal.open && modal.querySelector(".transfer-done")?.dataset.tx===r.tx)return;
     const controls = actions(kind, r);
     handler = null;
     modal.innerHTML = `<div class="tr-scene" data-result="${kind}">
@@ -85,9 +88,10 @@ const transferUI = (() => {
         ${btn("home", "На главную", null, "tr-home")}
         <div class="tr-foot">${icon("ShieldCheck", 16)} Учебный перевод · без реальных денег</div>
       </section></div>`;
+    if(ok&&r.tx)modal.querySelector(".transfer-done").dataset.tx=r.tx;
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
-    modal.querySelector("h2").focus({preventScroll: true});
+    bankAccess.focusResult(modal.querySelector("h2"),ok ? r.tx : null);
     if (kind !== "cancelled" && document.visibilityState === "visible" &&
         matchMedia("(prefers-reduced-motion: no-preference)").matches) {
       // Vibration is a progressive enhancement, never part of the payment result.

@@ -80,6 +80,12 @@ def integrity(c):
 
 
 def sanitize(c):
+    if c.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transfer_stop'"
+    ).fetchone():
+        c.execute(
+            "UPDATE transfer_stop SET release_at=NULL, version=version+1 WHERE release_at IS NOT NULL"
+        )
     if c.execute("PRAGMA user_version").fetchone()[0] >= 11:
         import internet
         import line_support
