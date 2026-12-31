@@ -664,7 +664,9 @@ async function act(a, id, button) {
   if (["atelier","resetPalette","switchHand","largeReceipt"].includes(a)) return bankAccess.act(a);
   if (a.startsWith("buyer"))return buyerTools.act(a,id,button);
   if (a.startsWith("study"))return bankStudy.act(a,id);
-  if (a.startsWith("lesson"))return classroom.act(a,id);
+  // Catalog lessons carry an ID. The classroom lobby uses the same action without one.
+  if (a === "lesson" && id) return deskAction(a, id);
+  if (a.startsWith("lesson")) return classroom.act(a, id);
   if (a.startsWith("mission"))return missionLab.act(a,id);
   if (a === "tripBudget") return bankTravel.open();
   if (a === "calcOpen") return bankWorkshop.open(id);

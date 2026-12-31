@@ -279,7 +279,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.wait_for_selector("[data-act=cancelSlot]", state="detached")
                 tab("school")
                 page.locator("[data-act=lesson][data-id=budget]").click()
-                submit()
+                page.wait_for_selector("dialog select[name=answer]")
+                with page.expect_request(base + "/api/lesson") as lesson:
+                    submit()
+                assert lesson.value.post_data_json["id"] == "budget"
                 done()
                 page.wait_for_selector("text=Пройдено")
                 tab("ops")
