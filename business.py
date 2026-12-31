@@ -152,6 +152,8 @@ def business(req: Request, mode: CostMode | None = None):
         previous = (first - dt.timedelta(days=1)).replace(day=1)
         days = min(now.day, calendar.monthrange(previous.year, previous.month)[1])
         periods = []
+        extra_days = None
+        month_expenses = None
         rate = c.execute(
             "SELECT rate FROM reserve_rate WHERE owner=?", (owner,)
         ).fetchone()
@@ -174,8 +176,8 @@ def business(req: Request, mode: CostMode | None = None):
                 else None
             )
         if "finance" in caps:
-            for start in (first, previous):
-                end = start.replace(day=days)
+
+            def expense_period(start, end):
                 items = rows(
                     c,
                     """SELECT id,day,title,amount,original,actor,t.mode,t.bill,t.category FROM expenses e
@@ -187,16 +189,26 @@ def business(req: Request, mode: CostMode | None = None):
                     str(start),
                     str(end),
                 )
-                periods.append(
-                    {
-                        "start": start,
-                        "end": end,
-                        "items": items,
-                        "total": sum(i["amount"] for i in items),
-                    }
-                )
+                return {
+                    "start": start,
+                    "end": end,
+                    "items": items,
+                    "total": sum(i["amount"] for i in items),
+                }
+
+            # Compare like-for-like days without hiding later entries in a longer month.
+            periods = [
+                expense_period(start, start.replace(day=days))
+                for start in (first, previous)
+            ]
+            month_expenses = periods[0]["total"]
+            if now.day > days:
+                extra_days = expense_period(first.replace(day=days + 1), now)
+                month_expenses += extra_days["total"]
         return {
             "periods": periods,
+            "extra_days": extra_days,
+            "month_expenses": month_expenses,
             "budgets": (
                 rows(
                     c,

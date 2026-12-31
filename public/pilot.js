@@ -535,6 +535,33 @@ const costTypes = {
 function businessData(mode) {
   return api("business" + (mode ? "?mode=" + encodeURIComponent(mode) : ""));
 }
+function expenseDetails(p) {
+  return (
+    "<details><summary>" +
+    p.start +
+    " — " +
+    p.end +
+    " · " +
+    rub(p.total) +
+    "</summary>" +
+    group(p.items, (e) =>
+      item(
+        e.title + " · " + rub(e.amount),
+        e.day +
+          " · " +
+          (modes[e.mode] || "Без режима") +
+          (e.category ? " · " + costTypes[e.category] : "") +
+          (e.bill ? " · " + e.bill : "") +
+          " · № " +
+          e.id +
+          (e.original ? " · возврат к № " + e.original : "") +
+          " · @" +
+          e.actor,
+      ),
+    ) +
+    "</details>"
+  );
+}
 async function businessView(mode = "") {
   const x = await businessData(mode);
   dialog(
@@ -579,39 +606,21 @@ async function businessView(mode = "") {
               ),
             )
             .join("") +
+          (x.month_expenses != null
+            ? '<div data-month-expenses>' +
+              item("Расходы с начала месяца после возвратов", rub(x.month_expenses)) +
+              "</div>"
+            : "") +
           "<h3>Расходы за равное число дней</h3>" +
-          x.periods
-            .map(
-              (p) =>
-                "<details><summary>" +
-                p.start +
-                " — " +
-                p.end +
-                " · " +
-                rub(p.total) +
-                "</summary>" +
-                group(p.items, (e) =>
-                  item(
-                    e.title + " · " + rub(e.amount),
-                    e.day +
-                      " · " +
-                      (modes[e.mode] || "Без режима") +
-                      (e.category ? " · " + costTypes[e.category] : "") +
-                      (e.bill ? " · " + e.bill : "") +
-                      " · № " +
-                      e.id +
-                      (e.original ? " · возврат к № " + e.original : "") +
-                      " · @" +
-                      e.actor,
-                  ),
-                ) +
-                "</details>",
-            )
-            .join("") +
+          x.periods.map(expenseDetails).join("") +
           item(
             "Изменение расходов",
             rub(x.periods[0].total - x.periods[1].total),
           ) +
+          (x.extra_days
+            ? "<h3>Дни вне сравнения</h3><small>Включены в итог месяца</small>" +
+              expenseDetails(x.extra_days)
+            : "") +
           choose("expense", "Добавить расход", mode) +
           (x.refundable.length
             ? choose("refund", "Учесть возврат расхода", mode)

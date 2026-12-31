@@ -123,6 +123,7 @@ def exercise(page, act, fill, submit, done, fit, resize, shot):
     fill("amount", "35")
     submit()
     dialog("165")
+    expect(page.locator("dialog [data-month-expenses]")).to_contain_text("165 ₽")
     act("rate")
     fill("rate", "6")
     submit()

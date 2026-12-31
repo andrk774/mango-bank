@@ -322,10 +322,39 @@ class Pilot(Lab):
                 ).status_code,
                 409,
             )
-            result = self.get(self.a, "business")["periods"]
+            report = self.get(self.a, "business")
+            self.assertEqual(report["month_expenses"], 750)
+            self.assertEqual(report["extra_days"]["start"], "2026-03-29")
+            self.assertEqual(report["extra_days"]["end"], "2026-03-31")
+            self.assertEqual(report["extra_days"]["total"], 500)
+            result = report["periods"]
             self.assertEqual([r["total"] for r in result], [250, 500])
             self.assertEqual(result[0]["end"], "2026-03-28")
         self.assertEqual(self.b.get("/api/business").status_code, 403)
+
+    def test_month_end_refund_includes_extra_days_and_respects_filters(self):
+        with patch("business.today", return_value=dt.date(2026, 12, 31)):
+            entry = {"day": "2026-12-31", "title": "Связь", "mode": "demo"}
+            original = self.post(self.a, "expenses", key=uid(), amount=20000, **entry)
+            self.post(
+                self.a,
+                "expenses",
+                key=uid(),
+                amount=3500,
+                original=original["id"],
+                **entry,
+            )
+            report = self.get(self.a, "business")
+            self.assertEqual(report["month_expenses"], 16500)
+            self.assertEqual(len(report["extra_days"]["items"]), 2)
+            self.assertEqual([r["total"] for r in report["periods"]], [0, 0])
+            filtered = self.get(self.a, "business", mode="test")
+            self.assertEqual(filtered["month_expenses"], 0)
+            self.assertEqual(filtered["extra_days"]["items"], [])
+        with patch("business.today", return_value=dt.date(2027, 1, 1)):
+            report = self.get(self.a, "business")
+            self.assertIsNone(report["extra_days"])
+            self.assertEqual(report["month_expenses"], 0)
 
     def test_payroll_and_reviews(self):
         user = self.add("officer", False, "read/owner", "payroll/owner")
