@@ -39,13 +39,13 @@ import payments
 import personal
 import planning
 import planning_lab
-import study
 import protection
 import purchases
 import services
 import settlement
 import shiftbook
 import store as s
+import study
 import transfer_guard as tg
 import transfer_schedules
 import validation_lab
@@ -268,7 +268,7 @@ def state(req: Request, month: str = ""):
         safety_state = protection.status(c, n)
         safety_state.pop("now")
         return dict(
-            palettes=study.designs(c,n),
+            palettes=study.designs(c, n),
             protection=safety_state,
             purchases_due=purchases.due(c, n),
             user={**dict(p), "merchant": bool(owner)},

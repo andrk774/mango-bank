@@ -259,7 +259,9 @@ class CheckoutAndTrial(Lab):
         )
         self.assertEqual(right.get(path).status_code, 405)
         result = self.post(right, "protection/opinion", decision="pass")
-        self.assertEqual(result, {"first":"pause","mine": "pass", "paused": 1, "others": 1})
+        self.assertEqual(
+            result, {"first": "pause", "mine": "pass", "paused": 1, "others": 1}
+        )
         self.assertEqual(right.post(path, json={"decision": "pause"}).status_code, 409)
         self.assertEqual(
             self.post(left, "protection/opinion", decision="pause")["others"], 1

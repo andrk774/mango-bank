@@ -1,6 +1,7 @@
 """Isolated accounts and authenticated multi-user exercises."""
 
 from test_release import Lab
+
 import store
 
 
@@ -90,6 +91,8 @@ class Study(Lab):
                 400,
             )
         p = {"a": "#006957", "b": "#562d74", "finish": "matte"}
-        self.b.post("/api/study/palette",json={"label":"Море",**p}).raise_for_status()
+        self.b.post(
+            "/api/study/palette", json={"label": "Море", **p}
+        ).raise_for_status()
         for actor, n in [(self.b, 1), (self.a, 0)]:
             self.assertEqual(len(actor.get("/api/state").json()["palettes"]), n)

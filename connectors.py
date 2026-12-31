@@ -230,8 +230,12 @@ def withdraw_travel(req: Request, external: str, d: Withdrawal):
         row = lookup(c, scope, external)
         if not row:
             s.error("Заказ не найден", 404)
-        if (row["mode"] != "demo" or row["id"] != d.bill or row["amount"] != d.amount
-                or row["status"] not in ("pending", "cancelled")):
+        if (
+            row["mode"] != "demo"
+            or row["id"] != d.bill
+            or row["amount"] != d.amount
+            or row["status"] not in ("pending", "cancelled")
+        ):
             s.error("Счёт изменился. Сверьте статус и сумму.", 409)
         if row["status"] == "pending":
             mark(c, row, "cancelled", scope[0])

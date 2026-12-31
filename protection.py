@@ -299,7 +299,7 @@ def opinion(req: Request, d: SecondOpinion):
             )
         votes = ctl.rows(c, "SELECT decision FROM trial_opinions ORDER BY at,rowid")
         return {
-            "first": votes[0]["decision"] if len(votes)>1 else None,
+            "first": votes[0]["decision"] if len(votes) > 1 else None,
             "mine": d.decision,
             "others": len(votes) - 1,
             "paused": sum(row["decision"] == "pause" for row in votes),

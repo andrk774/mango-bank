@@ -101,10 +101,10 @@ def migrate(c):
     import line_support
     import operational_assurance
     import planning_lab
-    import study
     import protection
     import purchases
     import shiftbook
+    import study
     import transfer_schedules
     import validation_lab
     import workcases

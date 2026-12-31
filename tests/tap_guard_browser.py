@@ -31,7 +31,7 @@ def exercise(browser, base, users):
         (1366, 900),
         (740, 360),
     ]:
-        p.set_viewport_size(dict(width=width, height=height))
+        p.set_viewport_size({"width": width, "height": height})
         for step in (False, True):
             detail = p.locator("#transfer-access")
             if not detail.evaluate("n=>n.open"):
