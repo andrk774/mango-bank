@@ -158,7 +158,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 fill("recipient", "anna")
                 fill("amount", "105,45")
                 with page.expect_request(base + "/api/transfer/preview") as preview:
-                    page.click("#transfer button")
+                    page.locator("#transfer").get_by_role(
+                        "button", name="Проверить перевод", exact=True
+                    ).click()
                 assert preview.value.headers.get("x-mango-user") == "alex"
                 page.wait_for_selector("dialog:has-text('Анна')")
                 submit()
