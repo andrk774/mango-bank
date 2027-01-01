@@ -67,7 +67,8 @@ const netHub = (() => {
       : t.first === null
         ? "Стоимость уточняется"
         : "Можно подключить";
-    return `<article class="hub-card"><span class="net-badge">${status}</span><h3>${esc(t.title)} · ${t.speed} Мбит/с</h3>
+    return `<article class="hub-card"><span class="net-badge">${status}</span><h3>${esc(t.title)}</h3>
+    ${line("Загрузка", t.speed + " Мбит/с")}${line("Отправка", t.upload + " Мбит/с")}
     ${t.months ? line("Первые " + t.months + " мес." + (t.autopay_only ? " при автоплатеже" : ""), amount(t.promo) + "/мес.") : ""}
     ${line("Обычная цена", amount(t.monthly) + "/мес.")}${line("Монтаж", amount(t.setup))}${line("Оборудование", amount(t.equipment) + "/мес.")}
     ${line("Итого за год", amount(t.year))}${t.autopay_only ? line("С автоплатежом в каждый льготный месяц", amount(t.year_auto)) : ""}
@@ -176,7 +177,14 @@ const netHub = (() => {
           : ""
       }
       ${r.own && !r.due ? progress(r) : ""}${receiptBody}
-      ${renew ? control("renew", "Получить счёт за " + r.current_month) : ""}
+      ${
+        renew
+          ? `<article class="hub-card"><h3>Продлить договор · ${r.current_month}</h3>
+      <p>Смена учебного тарифа не запускает акцию заново. Возврат подтверждайте только после приёма оборудования оператором. При переходе на другой план действует его аренда. Списание отдельно после получения счёта.</p>
+      ${(r.options || []).map((t, i) => control("renew-plan", t.title + (t.returned ? " · оборудование принято" : "") + " · " + amount(t.amount), String(i))).join("")}
+      </article>`
+          : ""
+      }
       ${r.own && r.due && r.verified && !r.frozen ? (r.current_month === r.month ? settings(r, now) : `<article class="hub-card"><p>Для прошлого периода доступна ручная оплата.</p>${r.grant ? control("revoke", "Отозвать разрешение") : ""}</article>`) : ""}
       </div>
       <details class="hub-card" id="net-share"><summary>Ссылка, QR и команда для бота</summary>
@@ -355,7 +363,7 @@ const netHub = (() => {
     async function mutate(path, body) {
       const response = await api("internet/" + path, body);
       if (!valid()) return;
-      if (["connect", "renew"].includes(path))
+      if (["connect", "renew-plan"].includes(path))
         return read({ ref: response.id, via: "site" });
       await read(selection);
     }
@@ -433,7 +441,10 @@ const netHub = (() => {
         }
         if (op === "line")
           return mutate("demo-line", { bill: r.id, online: !r.line_up });
-        if (op === "renew") return mutate("renew", { bill: r.id });
+        if (op === "renew-plan") {
+          const { plan, revision, period, returned } = r.options[Number(value)];
+          return mutate(op, { bill: r.id, plan, revision, period, returned });
+        }
         if (op === "cancel" || op === "revoke") return mutate(op, consent());
       });
     };

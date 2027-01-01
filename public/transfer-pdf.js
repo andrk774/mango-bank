@@ -90,9 +90,16 @@ async function downloadTransferPdf(r, active = () => true) {
   write("Демо", 500, 56, 13, 800, blue);
   rule(94);
   write(r.is_return ? "Квитанция о возврате" : "Квитанция о переводе", 40, 144, 26, 800);
+  function localTime(ms) {
+    const t=new Date(ms);
+    const minutes=-t.getTimezoneOffset();
+    const pad=n=>String(Math.floor(Math.abs(n))).padStart(2,"0");
+    const zone="UTC"+(minutes>=0?"+":"−")+pad(minutes/60)+":"+pad(minutes%60);
+    return t.toLocaleString("ru-RU",{dateStyle:"long",timeStyle:"medium"})+" · "+zone;
+  }
   const date = r.at == null
     ? new Date(r.day + "T12:00:00").toLocaleDateString("ru-RU", { dateStyle: "long" })
-    : new Date(r.at * 1000).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "long" });
+    : localTime(r.at * 1000);
   write(date, 40, 172, 13, 500, muted);
   const money = (value) => (value / 100).toLocaleString("ru-RU", {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
@@ -137,7 +144,11 @@ async function downloadTransferPdf(r, active = () => true) {
     rule(y + 2);
     y += 40;
     write(label, 40, y, 13, 500, muted);
-    write(value, 555, y, 13, 700, color, true);
+    let size=13;
+    font(size,700);
+    while (size>9 && ctx.measureText(value).width>355) font(--size,700);
+    if (ctx.measureText(value).width>355 || y>688) throw Error(fail);
+    write(value, 555, y, size, 700, color, true);
     y += 20;
   }
   row("Статус", "Выполнен в деморежиме", green);
@@ -147,6 +158,7 @@ async function downloadTransferPdf(r, active = () => true) {
   write("Без движения реальных денег", 62, 746, 15, 800);
   write("Учебная квитанция Mango Bank не подтверждает оплату.", 62, 772, 12, 500, muted);
 
+  write("Копия подготовлена · " + localTime(Date.now()), 40, 822, 11, 500, muted);
   const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.97));
   if (!active()) return false;
   if (!jpeg?.size || jpeg.type !== "image/jpeg") throw Error(fail);
@@ -157,3 +169,59 @@ async function downloadTransferPdf(r, active = () => true) {
   link.click();
   return true;
 }
+// Keep print data in the originating tab only and reauthorize each selected
+// receipt. Never hand a private document to a long-lived popup or a cache.
+const receiptTools = (() => {
+  const options = (root, rows) => {
+    const allowed = rows.filter((x) => x.counterparty && x.tx);
+    root.innerHTML = allowed.length ? (
+      "<p>Выберите до 12 переводов. Первая страница содержит оглавление.</p>" +
+      allowed.map((r) => '<label><input type="checkbox" data-pack value="' + esc(r.tx) +
+        '"> ' + esc(r.day) + " · @" + esc(r.counterparty) + " · " + rub(r.amount,true) + "</label>").join("") +
+      btn("receiptPack","Напечатать комплект",null,"secondary")
+    ) : "<p>Переводов с квитанцией нет.</p>";
+  };
+
+  const documentPage = (r, index, exercise) => {
+    const tx = esc(r.tx);
+    const person = esc(r.counterparty);
+    return '<section><b>Mango Bank · учебная квитанция</b>' +
+      '<h2>' + (r.is_return ? 'Возврат' : 'Перевод') + ' · выполнен</h2>' +
+      '<p>№ ' + tx + '</p><p>' + esc(r.at == null ? r.day : new Date(r.at*1000).toLocaleString("ru-RU")) +
+      '</p><p>'+(r.amount<0?"Получатель":"Отправитель")+' · @' + person +
+      '</p><p>'+(r.amount<0?"Списание":"Зачисление")+'</p><strong>'+rub(Math.abs(r.amount),true) +
+      '</strong><p>Комиссия · '+rub(r.fee,true)+'</p>' +
+      (r.pair ? '<p>Исходный перевод № '+esc(r.pair.tx)+' · '+rub(r.pair.amount,true)+
+        '</p><p>Остаток после возвратов · '+rub(r.pair.outstanding,true)+'</p>':'') +
+      (exercise ? '<h3>Сверка вручную</h3><p>Сумма ________________________</p><p>Комиссия ____________________</p><p>Получатель __________________</p>':'') +
+      '<p>Без движения реальных денег. Не подтверждает оплату.</p><small>Страница ' + index + '</small></section>';
+  };
+
+  async function print(action,id,button) {
+    const pack=action==="receiptPack", roll=action==="receiptRoll";
+    const ids=pack ? Array.from(modal.querySelectorAll("[data-pack]:checked"),c=>c.value) : [id];
+    if (!ids.length || ids.length>12 || new Set(ids).size!==ids.length)
+      throw Error("Выберите от 1 до 12 разных переводов.");
+    const who=data.user.name, owner=data.owner;
+    const current=()=>button.isConnected && modal.open && data?.user.name===who && data?.owner===owner;
+    const docs=[];
+    for (const tx of ids) {
+      if(!current())return;
+      const r=await api("transfer-receipt/"+encodeURIComponent(tx),undefined,owner,payTimeout());
+      if (!current() || r.tx!==tx) return;
+      docs.push(r);
+    }
+    if(!current())return;
+    if(action==="largeReceipt")return bankAccess.act(action);
+    const paper=document.createElement("div");
+    paper.id="bank-paper";
+    paper.className=roll?"roll":"pages";
+    paper.innerHTML=(pack?'<section><h2>Mango Bank · учебные переводы</h2><h3>Оглавление</h3>'+
+      docs.map((r,i)=>'<p>Стр. '+(i+2)+' · '+esc(r.day)+' · № '+esc(r.tx)+'</p>').join("")+
+      '<small>Страница 1</small></section>':"") +
+      docs.map((r,i)=>documentPage(r, i+(pack?2:1), action==="receiptPractice")).join("");
+    document.body.append(paper);
+    try { window.print(); } finally { paper.remove(); }
+  }
+  return { options, print };
+})();

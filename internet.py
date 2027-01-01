@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS net_bills(
  discount INTEGER NOT NULL DEFAULT 0 CHECK(discount BETWEEN 0 AND amount-external),
  version INTEGER NOT NULL DEFAULT 0, credited INTEGER, restored INTEGER, next_check INTEGER, ticket INTEGER REFERENCES tickets,
  UNIQUE(contract,month));
+CREATE TABLE IF NOT EXISTS net_bill_terms(
+ bill TEXT PRIMARY KEY REFERENCES net_bills, plan TEXT NOT NULL, returned INTEGER NOT NULL CHECK(returned IN (0,1)));
 CREATE INDEX IF NOT EXISTS net_ticket ON net_bills(ticket) WHERE ticket IS NOT NULL;
 CREATE INDEX IF NOT EXISTS net_check ON net_bills(next_check) WHERE next_check IS NOT NULL;
 CREATE TABLE IF NOT EXISTS net_receipts(
@@ -124,6 +126,7 @@ def eligibility(c, addr):
             continue
         yield dict(
             **asdict(t),
+            upload={"bay": 40, "ray": 150, "sky": 1000, "old": 10}[key],
             plan=key,
             revision=version,
             year=t.year(),
@@ -182,7 +185,7 @@ def verify(req: Request, d: VerifyTariff):
 
 def cancel_permissions(c, owner=None, plan=None):
     bills = """SELECT b.id FROM net_bills b JOIN net_contracts d ON d.id=b.contract
-             WHERE (? IS NULL OR d.owner=?) AND (? IS NULL OR d.plan=?)"""
+             LEFT JOIN net_bill_terms x ON b.id=x.bill WHERE (? IS NULL OR d.owner=?) AND (? IS NULL OR COALESCE(x.plan,d.plan)=?)"""
     args = (owner, owner, plan, plan)
     c.execute(
         "UPDATE net_autopay SET state='cancelled' WHERE state='active' AND bill IN ("
@@ -230,14 +233,14 @@ def connect(req: Request, d: NetApply):
             "SELECT * FROM net_contracts WHERE owner=? AND address=?",
             (owner, d.address),
         ).fetchone()
-        if contract["plan"] != d.plan:
-            s.error("Для этого дома уже оформлен договор", 409)
         # Retrying an existing connection should open its most recent invoice.
         latest = c.execute(
             "SELECT id FROM net_bills WHERE contract=? ORDER BY month DESC LIMIT 1",
             (contract["id"],),
         ).fetchone()
         if latest:
+            if fetch(c, latest[0])["plan"] != d.plan:
+                s.error("Для этого дома уже оформлен договор", 409)
             return {"id": latest[0]}
         return {
             "id": create_bill(
@@ -250,9 +253,9 @@ def connect(req: Request, d: NetApply):
         }
 
 
-LOOKUP = """SELECT b.*, d.plan,d.address,d.owner,d.started,d.line_up,
+LOOKUP = """SELECT b.*, COALESCE(x.plan,d.plan) plan,COALESCE(x.returned,0) returned,d.address,d.owner,d.started,d.line_up,
   r.tx,r.payer,r.paid,r.amount debit,r.channel
-  FROM net_bills b JOIN net_contracts d ON b.contract=d.id LEFT JOIN net_receipts r ON b.id=r.bill """
+  FROM net_bills b JOIN net_contracts d ON b.contract=d.id LEFT JOIN net_receipts r ON b.id=r.bill LEFT JOIN net_bill_terms x ON x.bill=b.id """
 
 
 def fetch(c, ref):
@@ -396,6 +399,14 @@ def invoice(req: Request, ref: ID):
                 "SELECT 1 FROM net_bills WHERE contract=? AND month>? LIMIT 1",
                 (row["contract"], row["month"]),
             ).fetchone()
+            info["returned"] = bool(row["returned"])
+            if (
+                info["latest"]
+                and not info["due"]
+                and info["verified"]
+                and row["month"] < info["current_month"]
+            ):
+                info["options"] = list(tariff_options(c, row, info["current_month"]))
         return info
 
 
@@ -403,8 +414,50 @@ class NetBill(ctl.Input):
     bill: ID
 
 
+class NewBill(NetBill):
+    plan: Plan
+    revision: int = Field(ge=0, le=2**31, strict=True)
+    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+    returned: StrictBool
+
+
+def tariff_options(c, row, month):
+    """Each contract has one introductory calendar, even across plan changes."""
+    offset = months_between(row["started"], month)
+    for key in HOUSES.get(row["address"], ()):
+        verified, revision = verification(c, key)
+        plan = TARIFFS[key]
+        if not verified or plan.archived or plan.cost(0) is None:
+            continue
+        # Switching to another service starts its own lease. An accepted device
+        # on the same service stays returned on all later bills.
+        choices = [False]
+        if key == row["plan"] and plan.equipment:
+            choices = [True] if row["returned"] else [False, True]
+        for returned in choices:
+            lease = plan.equipment if returned else 0
+            yield {
+                "plan": key,
+                "title": plan.title,
+                "returned": returned,
+                "revision": revision,
+                "period": month,
+                "amount": plan.cost(offset) - lease,
+                "auto_price": plan.cost(offset, True) - lease,
+            }
+
+
+@router.post("/renew-plan")
+def select_plan(req: Request, d: NewBill):
+    return renew_period(req, d, d)
+
+
 @router.post("/renew")
 def renew(req: Request, d: NetBill):
+    return renew_period(req, d, None)
+
+
+def renew_period(req, d, choice):
     with s.db(True) as c:
         row = owned(c, d.bill, s.user(c, req))
         month = period()
@@ -419,13 +472,34 @@ def renew(req: Request, d: NetBill):
             (row["contract"], row["month"], month),
         ).fetchone():
             s.error("Откройте последний счёт", 409)
-        plan = TARIFFS[row["plan"]]
-        offset = months_between(row["started"], month)
-        return {
-            "id": create_bill(
-                c, row["contract"], month, plan.cost(offset), plan.cost(offset, True)
-            )
-        }
+        key = choice.plan if choice else row["plan"]
+        returned = choice.returned if choice else bool(row["returned"])
+        offer = next(
+            (
+                t
+                for t in tariff_options(c, row, month)
+                if t["plan"] == key and t["returned"] == returned
+            ),
+            None,
+        )
+        if not offer or (
+            choice and (choice.revision != offer["revision"] or choice.period != month)
+        ):
+            s.error("Обновите предложения по договору", 409)
+        existing = c.execute(
+            "SELECT id FROM net_bills WHERE contract=? AND month=?",
+            (row["contract"], month),
+        ).fetchone()
+        if existing:
+            current = fetch(c, existing[0])
+            if current["plan"] != key or bool(current["returned"]) != returned:
+                s.error("За этот период уже выбран другой вариант", 409)
+            return {"id": existing[0]}
+        ref = create_bill(
+            c, row["contract"], month, offer["amount"], offer["auto_price"]
+        )
+        c.execute("INSERT INTO net_bill_terms VALUES(?,?,?)", (ref, key, returned))
+        return {"id": ref}
 
 
 class ChangeConsent(NetBill):

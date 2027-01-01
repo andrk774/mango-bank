@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Request
 from pydantic import Field, StrictBool
 
+import lesson_market
 import store as s
 from controls import Input, has, require, rows
 
@@ -638,3 +639,278 @@ def overview(req: Request):
             ),
             "questions": [{"text": q, "answers": a} for q, a, _ in QUESTIONS],
         }
+
+
+# Rewards belong to the learner. A confirmed allocation is immutable and the
+# adult bonus is computed exactly once from the learner's own dream envelope.
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS pl_rewards(
+ id TEXT PRIMARY KEY, mentor TEXT NOT NULL REFERENCES profiles, reviewer TEXT REFERENCES profiles,
+ student TEXT NOT NULL REFERENCES profiles, title TEXT NOT NULL, amount INTEGER NOT NULL,
+ bonus_percent INTEGER NOT NULL, approved_by TEXT REFERENCES profiles,
+ gift INTEGER, dream INTEGER, bonus INTEGER, created INTEGER NOT NULL,
+ CHECK(gift IS NULL OR (gift>=0 AND dream>=0 AND gift+dream<=amount)));
+CREATE INDEX IF NOT EXISTS pl_rewards_student ON pl_rewards(student, created);
+CREATE TABLE IF NOT EXISTS pl_collections(
+ id TEXT PRIMARY KEY, mentor TEXT NOT NULL REFERENCES profiles, title TEXT NOT NULL,
+ target INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pl_movements(
+ id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES pl_collections, kind TEXT NOT NULL,
+ label TEXT NOT NULL, amount INTEGER NOT NULL);
+"""
+
+
+class Reward(Invite):
+    title: str = Field(min_length=1, max_length=64)
+    reviewer: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_.-]{1,39}$")
+    amount: int = Field(strict=True, ge=1, le=10000)
+    bonus_percent: int = Field(strict=True, ge=0, le=100)
+
+
+class Allocation(Input):
+    gift: int = Field(strict=True, ge=0, le=10000)
+    dream: int = Field(strict=True, ge=0, le=10000)
+
+
+@router.get("/rewards")
+def rewards(req: Request):
+    with s.db() as c:
+        who = s.user(c, req)
+        adult = has(c, who, "hr")
+        return {
+            "mentor": adult,
+            "assigned": rows(
+                c,
+                """SELECT id,title,amount,bonus_percent,approved_by IS NOT NULL approved,
+             gift,dream,bonus FROM pl_rewards WHERE student=? ORDER BY created DESC,rowid DESC""",
+                who,
+            ),
+            "review": rows(
+                c,
+                """SELECT id,title,student,amount FROM pl_rewards
+             WHERE (mentor=? OR reviewer=?) AND approved_by IS NULL ORDER BY created DESC,rowid DESC""",
+                who,
+                who,
+            )
+            if adult
+            else [],
+        }
+
+
+@router.post("/rewards")
+def assign_reward(req: Request, d: Reward):
+    with s.db(True) as c:
+        who = s.user(c, req)
+        require(c, who, "hr")
+        actors = [who, d.student] + ([d.reviewer] if d.reviewer else [])
+        if (
+            len(set(actors)) != len(actors)
+            or any(
+                not c.execute(
+                    "SELECT 1 FROM profiles a JOIN profiles b ON a.example=b.example WHERE a.name=? AND b.name=?",
+                    (who, n),
+                ).fetchone()
+                for n in actors[1:]
+            )
+            or (d.reviewer and not has(c, d.reviewer, "hr"))
+        ):
+            s.error("Проверьте ученика и второго наставника")
+        key = uuid.uuid4().hex
+        c.execute(
+            """INSERT INTO pl_rewards(id,mentor,reviewer,student,title,amount,bonus_percent,created)
+          VALUES(?,?,?,?,?,?,?,?)""",
+            (
+                key,
+                who,
+                d.reviewer,
+                d.student,
+                s.clean(d.title, 64),
+                d.amount,
+                d.bonus_percent,
+                s.now(),
+            ),
+        )
+        return {"id": key}
+
+
+@router.post("/rewards/{item}/approve")
+def approve_reward(req: Request, item: Token):
+    with s.db(True) as c:
+        who = s.user(c, req)
+        require(c, who, "hr")
+        changed = c.execute(
+            """UPDATE pl_rewards SET approved_by=? WHERE id=? AND (mentor=? OR reviewer=?)
+            AND student<>? AND approved_by IS NULL""",
+            (who, item, who, who, who),
+        )
+        if not changed.rowcount:
+            s.error("Поручение недоступно или уже принято", 409)
+        c.execute("DELETE FROM pl_swaps WHERE first=? OR second=?", (item, item))
+        return {"approved": True}
+
+
+@router.post("/rewards/{item}/allocate")
+def allocate_reward(req: Request, item: Token, d: Allocation):
+    with s.db(True) as c:
+        who = s.user(c, req)
+        changed = c.execute(
+            """UPDATE pl_rewards SET gift=?,dream=?,bonus=?*bonus_percent/100
+           WHERE id=? AND student=? AND amount>=? AND approved_by IS NOT NULL AND dream IS NULL""",
+            (d.gift, d.dream, d.dream, item, who, d.gift + d.dream),
+        )
+        if not changed.rowcount:
+            s.error("Проверьте остаток и обновите список нераспределённых наград", 409)
+        return {"allocated": True}
+
+
+class Project(Input):
+    title: str = Field(min_length=1, max_length=64)
+    target: int = Field(strict=True, ge=1, le=1_000_000)
+
+
+class ProjectMovement(Input):
+    key: Token
+    kind: Literal["contribute", "reserve"]
+    amount: int = Field(strict=True, ge=1, le=1_000_000)
+    label: str = Field(min_length=1, max_length=64)
+
+
+def project_view(c, p):
+    entries = rows(
+        c,
+        "SELECT kind,amount,label FROM pl_movements WHERE project=? ORDER BY rowid",
+        p["id"],
+    )
+    total = sum(x["amount"] for x in entries if x["kind"] == "contribute")
+    reserved = sum(x["amount"] for x in entries if x["kind"] == "reserve")
+    return {
+        **dict(p),
+        "total": total,
+        "reserve": reserved,
+        "available": min(total, p["target"]) - reserved,
+        "excess": max(0, total - p["target"]),
+        "entries": entries,
+    }
+
+
+@router.get("/collections")
+def collections(req: Request):
+    with s.db() as c:
+        who = s.user(c, req)
+        require(c, who, "hr")
+        return [
+            project_view(c, p)
+            for p in c.execute(
+                "SELECT id,title,target FROM pl_collections WHERE mentor=? ORDER BY created DESC,rowid DESC",
+                (who,),
+            )
+        ]
+
+
+@router.post("/collections")
+def new_collection(req: Request, d: Project):
+    with s.db(True) as c:
+        who = s.user(c, req)
+        require(c, who, "hr")
+        key = uuid.uuid4().hex
+        c.execute(
+            "INSERT INTO pl_collections VALUES(?,?,?,?,?)",
+            (key, who, s.clean(d.title, 64), d.target, s.now()),
+        )
+        return {"id": key}
+
+
+@router.post("/collections/{item}")
+def record_movement(req: Request, item: Token, d: ProjectMovement):
+    with s.db(True) as c:
+        who = s.user(c, req)
+        require(c, who, "hr")
+        p = c.execute(
+            "SELECT id,title,target FROM pl_collections WHERE id=? AND mentor=?",
+            (item, who),
+        ).fetchone()
+        if not p:
+            s.error("Сбор недоступен", 404)
+        label = s.clean(d.label, 64)
+        previous = c.execute(
+            "SELECT project,kind,label,amount FROM pl_movements WHERE id=?", (d.key,)
+        ).fetchone()
+        if previous:
+            if tuple(previous) != (item, d.kind, label, d.amount):
+                s.error("Ключ уже использован для другой записи", 409)
+            return project_view(c, p)
+        if d.kind == "reserve" and project_view(c, p)["available"] < d.amount:
+            s.error("Недостаточно свободных жетонов в пределах цели", 409)
+        c.execute(
+            "INSERT INTO pl_movements VALUES(?,?,?,?,?)",
+            (d.key, item, d.kind, label, d.amount),
+        )
+        return project_view(c, p)
+
+
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS pl_batches(
+ id INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES profiles, token TEXT NOT NULL,
+ recipe TEXT NOT NULL, total_mills INTEGER NOT NULL, good INTEGER NOT NULL,
+ UNIQUE(owner,token));
+CREATE INDEX IF NOT EXISTS pl_batch_history ON pl_batches(owner,id);
+"""
+
+
+class LessonBatch(Input):
+    token: Token
+    count: int = Field(strict=True, ge=1, le=10000)
+    waste: int = Field(strict=True, ge=0, le=10000)
+    grams: int = Field(strict=True, ge=1, le=100000)
+    cost: int = Field(strict=True, ge=0, le=1000000)
+    setup: int = Field(strict=True, ge=0, le=1000000)
+    price: int = Field(strict=True, ge=0, le=1000000)
+    share: int = Field(strict=True, ge=0, le=100)
+
+
+def batch_history(c, owner):
+    return [
+        {
+            "id": r["id"],
+            "recipe": json.loads(r["recipe"]),
+            "total_mills": r["total_mills"],
+            "good": r["good"],
+        }
+        for r in c.execute(
+            "SELECT * FROM pl_batches WHERE owner=? ORDER BY id DESC LIMIT 50", (owner,)
+        )
+    ]
+
+
+@router.get("/batches")
+def batches(req: Request):
+    with s.db() as c:
+        return batch_history(c, s.user(c, req))
+
+
+@router.post("/batches")
+def close_batch(req: Request, d: LessonBatch):
+    if d.waste >= d.count:
+        s.error("В партии нет пригодных изделий", 422)
+    recipe = d.model_dump_json(exclude={"token"})
+    total_mills = d.count * d.grams * d.cost + d.setup * 1000
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        c.execute(
+            """INSERT INTO pl_batches(owner,token,recipe,total_mills,good) VALUES(?,?,?,?,?)
+        ON CONFLICT(owner,token) DO NOTHING""",
+            (owner, d.token, recipe, total_mills, d.count - d.waste),
+        )
+        if (
+            c.execute(
+                "SELECT recipe FROM pl_batches WHERE owner=? AND token=?",
+                (owner, d.token),
+            ).fetchone()[0]
+            != recipe
+        ):
+            s.error("Закрытая партия не редактируется", 409)
+        return batch_history(c, owner)
+
+
+SCHEMA += lesson_market.SCHEMA
+router.include_router(lesson_market.router)

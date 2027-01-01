@@ -229,3 +229,42 @@ def pending(req: Request):
         for item in items:
             item["is_return"] = bool(item["is_return"])
         return {"now": now, "items": items}
+
+
+@router.get("/api/wallets/{wallet}/timeline")
+def timeline(req: Request, wallet: int):
+    """Local wallet statement. rowid orders movements within the same second."""
+    with s.db() as c:
+        owner = s.user(c, req)
+        if not 0 < wallet < 2**63:
+            s.error("Кошелёк недоступен", 404)
+        account = c.execute(
+            "SELECT title,opening FROM wallets WHERE owner=? AND id=?", (owner, wallet)
+        ).fetchone()
+        if not account:
+            s.error("Кошелёк недоступен", 404)
+        movements = rows(
+            c,
+            """SELECT m.k id,m.at,CASE WHEN m.src=? THEN -m.amount ELSE m.amount END delta,w.title peer
+            FROM moves m JOIN wallets w ON w.id=CASE WHEN m.src=? THEN m.dst ELSE m.src END
+            WHERE m.owner=? AND w.owner=? AND (m.src=? OR m.dst=?)
+            ORDER BY m.at DESC,m.rowid DESC LIMIT 501""",
+            wallet,
+            wallet,
+            owner,
+            owner,
+            wallet,
+            wallet,
+        )
+        balance = c.execute(
+            "SELECT balance FROM balances WHERE owner=? AND id=?", (owner, wallet)
+        ).fetchone()[0]
+        for movement in movements[:500]:
+            movement["balance"] = balance
+            balance -= movement["delta"]
+        return {
+            "title": account["title"],
+            "initial": balance,
+            "items": movements[:500][::-1],
+            "limited": len(movements) > 500,
+        }

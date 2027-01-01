@@ -216,7 +216,11 @@ async function guardAction(a, id, button) {
       ) +
         item(r.at ? stamp(r.at) : r.day, "Номер перевода · " + r.tx) +
         item("Комиссия", rub(r.fee, true)) +
-        bankAccess.handed() + btn("largeReceipt","Печать крупно",null,"secondary") +
+        (r.pair ? item("Исходный перевод · "+rub(r.pair.amount,true), r.pair.tx)
+          + item("Осталось после всех возвратов",rub(r.pair.outstanding,true)) : "") +
+        bankAccess.handed() + btn("largeReceipt","Печать крупно",null,"secondary",r.tx) +
+        btn("receiptRoll","Лента 80 мм",null,"secondary",r.tx) +
+        btn("receiptPractice","Лист для сверки",null,"secondary",r.tx) +
         btn("trPdf", "Скачать PDF", "Download", "primary", r.tx) +
         (r.amount < 0 && !r.is_return
           ? btn("trRepeat", "Повторить", "RefreshCw", "secondary", r.tx) +

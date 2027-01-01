@@ -104,6 +104,7 @@ async function shiftbook(root) {
   const path = (suffix) => "shiftbook" + suffix;
   const request = (suffix, body) => api(path(suffix), body, owner);
 
+  let handoff=null;
   function cashPanel() {
     const c = archive || state.cash;
     const readOnly = !state.can_cash || archive;
@@ -130,7 +131,8 @@ async function shiftbook(root) {
         ${
           state.can_cash
             ? `<p class="hint">Пересчитайте наличные до начала работы. Допустим нулевой остаток.</p>
-          <form data-sb="open">${amount("На начало смены")}${submit("Открыть смену")}</form>`
+          ${handoff ? '<p>По предыдущей смене '+sum(handoff.expected)+' · первый пересчёт '+sum(handoff.first)+' · расхождение '+sum(handoff.difference)+'</p>':""}
+          <form data-sb="open">${amount("На начало смены")}${handoff?reason(false):""}${submit(state.history.length&&!handoff?"Сверить свой пересчёт":"Открыть смену")}</form>`
             : '<p class="hint">Доступны справка и просмотр журнала. Открыть смену может кассир.</p>'
         }`;
     } else {
@@ -146,6 +148,7 @@ async function shiftbook(root) {
       main = `<div class="sb-head"><h3>Смена № ${c.id}</h3>${archive ? button("current", "К текущей смене") : ""}</div>
         <p class="hint">Открыта ${when(c.opened)} · @${esc(c.opened_by)} · На начало ${sum(c.opening)}
         ${archive ? `<br>Закрыта ${when(c.closed)} · @${esc(c.closed_by)}` : ""}</p>
+        ${(c.handoff||[]).map(x=>"<p>От смены № "+x.previous+" · ожидали "+sum(x.expected)+" · первый пересчёт "+sum(x.counted)+" · "+esc(x.reason)+"</p>").join("")}
         <div class="sb-metrics">
           ${metric("По журналу", sum(c.expected))}
           ${metric("Наличные", c.actual == null ? "Пересчитайте" : sum(c.actual))}
@@ -158,7 +161,7 @@ async function shiftbook(root) {
             ? ""
             : `
           <form data-sb="move" class="sb-fields">
-            <label>Операция<select name="kind">${options({ receipt: "Приход", expense: "Расход" })}</select></label>
+            <label>Операция<select name="kind">${options({ receipt: "Приход", expense: "Расход", safe: "В сейф" })}</select></label>
             ${amount("Сумма")}${reason(true)}${submit("Внести запись")}
           </form>
           ${
@@ -176,6 +179,10 @@ async function shiftbook(root) {
           ${c.difference === 0 ? `<div class="sb-head"><p>Остатки сходятся.</p>${button("close", "Закрыть смену", "", true)}</div>` : ""}
         `
         }
+        ${c.safe.length ? "<h4>Сверка передач в сейф</h4>" + c.safe.map(m =>
+          "<p>№ "+m.entry+" · "+sum(m.amount)+" · "+(m.accepted?"Принял @"+esc(m.receiver):"Нет отметки приёма")+"</p>"+
+          (!m.accepted && state.can_cash && m.actor !== data.user.name ? button("safe","Подтвердить приём",String(m.entry)):"")
+        ).join(""):""}
         <h4>Журнал смены</h4>
         ${
           c.events
@@ -377,12 +384,24 @@ async function shiftbook(root) {
       }
       return consult(ref || fields.id.trim());
     } else if (name === "open") {
-      state.cash = await request("/shifts", {
-        opening: kopecks(fields.amount),
-      });
+      const opening=kopecks(fields.amount);
+      if(state.history.length && !handoff){
+        handoff=await request("/handoff",{opening});
+        render();
+        content.querySelector('[data-sb=open] [name=amount]').value=fields.amount;
+        return;
+      }
+      state.cash = await request("/shifts", {opening,previous:handoff?.previous,reason:fields.reason||""});
+      handoff=null;
       message("Смена открыта");
+    } else if (name==="safe") {
+      const updated=await request("/shifts/"+(archive||state.cash).id+"/safe/"+ref,{});
+      if(archive)archive=updated;
+      else state.cash=updated;
+      message("Передача принята");
     } else if (["move", "correct", "count", "close"].includes(name)) {
       const body = { kind: fields.kind || name, revision: state.cash.revision };
+      if (body.kind==="safe") {body.kind="expense";body.to_safe=true;}
       if (name !== "close")
         Object.assign(body, {
           amount: kopecks(fields.amount),
@@ -391,6 +410,7 @@ async function shiftbook(root) {
       if (name === "correct") body.entry = Number(fields.entry);
       const updated = await request("/shifts/" + state.cash.id, body);
       if (updated.closed) {
+        handoff=null;
         state.history.unshift(updated);
         state.cash = null;
         message("Смена закрыта");

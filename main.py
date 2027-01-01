@@ -311,7 +311,7 @@ def state(req: Request, month: str = ""):
             ).fetchone()[0],
             history=rows(
                 c,
-                "SELECT * FROM ledger WHERE name=? AND substr(day,1,7)=? ORDER BY day DESC,id DESC LIMIT 500",
+                "SELECT l.*,t.at AS transfer_at FROM ledger l LEFT JOIN transfer_clock t ON t.tx=l.tx AND (t.owner=l.name OR t.peer=l.name) WHERE l.name=? AND substr(l.day,1,7)=? ORDER BY l.day DESC,l.id DESC LIMIT 500",
                 n,
                 m,
             ),

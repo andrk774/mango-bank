@@ -28,6 +28,9 @@ def exercise(browser, base, users):
     page.fill("[name=address]", "Миасс, Учебная, 1")
     page.click("[data-net-form=coverage] button")
     expect(page.locator(".net-offers")).to_contain_text("8 250 ₽")
+    expect(page.locator(".net-offers")).to_contain_text("Отправка")
+    expect(page.locator(".net-offers")).to_contain_text("40 Мбит/с")
+    expect(page.locator(".net-offers")).to_contain_text("Загрузка")
     for width in [320, 390, 1150]:
         page.set_viewport_size({"width": width, "height": 850})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -100,13 +103,22 @@ def exercise(browser, base, users):
             json={
                 **response.json(),
                 "current_month": "2099-01",
+                "options": [
+                    {
+                        "plan": "bay",
+                        "title": "Бухта",
+                        "returned": False,
+                        "amount": 70000,
+                    }
+                ],
                 "server_now": 4070908800,
             },
         )
 
     page.route("**/api/internet/invoice/*", next_month)
     page.click("[data-net=refresh]")
-    expect(page.locator("[data-net=renew]")).to_contain_text("2099-01")
+    expect(page.locator(".net-head + .hub-grid")).to_contain_text("2099-01")
+    expect(page.locator("[data-net=renew-plan]")).to_contain_text("Бухта")
     page.unroute("**/api/internet/invoice/*", next_month)
     page.click("[data-act=compare]")
     page.click(".mc-bar [data-act=internet]")

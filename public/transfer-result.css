@@ -220,3 +220,30 @@ dialog:has([data-act=trPdf]) .deskitem small { overflow-wrap:anywhere; }
   from { opacity:0; transform:translate(calc(var(--x) * .56),calc(var(--y) * .56)) scale(.3); }
   62% { opacity:1; transform:translate(calc(var(--x) * 1.05),calc(var(--y) * 1.05)) scale(1.1); }
 }
+#bank-paper {display:none}
+@media (forced-colors:active),print {
+  .tr-mark,.tr-mark .tr-stroke {stroke:CanvasText!important}
+}
+@page receipt-roll {size:80mm 200mm;margin:4mm}
+@page receipt-set {size:A4;margin:14mm}
+@media print {
+  body:has(#bank-paper) > :not(#bank-paper) {display:none!important}
+  body:has(#bank-paper) {background:white!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important}
+  body #bank-paper {display:block!important;color:black!important;background:white!important;font:12pt/1.4 sans-serif;overflow-wrap:anywhere}
+  #bank-paper.pages {page:receipt-set}
+  #bank-paper.roll {page:receipt-roll;width:70mm;font-size:10pt}
+  #bank-paper section {break-inside:avoid;display:block}
+  #bank-paper section+section {break-before:page}
+  #bank-paper.roll strong {display:block;white-space:nowrap;font-size:10pt}
+  #bank-paper.roll p {margin:2mm 0}
+}
+.receipt-weeks {display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+.receipt-weeks button {display:grid;min-width:4rem;flex:1;place-items:center;color:inherit;background:transparent;font:inherit}
+.receipt-weeks meter {width:95%}
+.receipt-weeks [aria-pressed="true"] {outline:2px solid currentColor}
+.journal-changed {border-inline-start:3px solid currentColor}
+.journal-delta {margin:10px 0;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .journal-changed {animation:receipt-delta 1s ease-out}
+ @keyframes receipt-delta {from {background-color:#17b99e3b} to {background-color:transparent}}
+}

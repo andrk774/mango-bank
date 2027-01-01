@@ -35,6 +35,22 @@ class ShiftBook(Lab):
         r = actor.post("/api/shiftbook/" + path, json=body)
         self.assertEqual(r.status_code, code, r.text)
 
+    def test_safe_reconciliation(self):
+        clerk = self.add("clerk", False, "read/owner", "issue/owner", "fulfill/owner")
+        shift = self.write("shifts", opening=5000)
+        path = "shifts/" + str(shift["id"])
+        shift = self.write(
+            path, kind="expense", amount=1000, reason="Сейф", revision=0, to_safe=True
+        )
+        entry = shift["revision"]
+        shift = self.write(path, kind="count", amount=4000, revision=entry)
+        shift = self.write(path, kind="close", revision=shift["revision"])
+        self.assertIsNone(shift["safe"][0]["accepted"])
+        accept = path + "/safe/" + str(entry)
+        self.denied(409, self.a, accept)
+        self.assertEqual(self.write(accept, clerk)["safe"][0]["receiver"], "clerk")
+        self.denied(409, clerk, accept)
+
     def test_cash_revision_and_balance(self):
         clerk = self.add("clerk", False, "read/owner", "issue/owner", "fulfill/owner")
         bill = self.bill()
@@ -349,7 +365,18 @@ class ShiftBook(Lab):
             self.assertEqual(state["unmatched"], [target])
         state = self.write(path, kind="count", revision=state["revision"], amount=1000)
         self.write(path, kind="close", revision=state["revision"])
-        next_shift = self.write("shifts", opening=200)
+        self.denied(409, self.a, "shifts", opening=5000)
+        transfer = self.write("handoff", opening=5000)
+        self.assertEqual(transfer["difference"], 4000)
+        self.assertEqual(self.write("handoff", opening=1000)["first"], 5000)
+        self.denied(409, self.a, "shifts", opening=1000)
+        next_shift = self.write(
+            "shifts",
+            opening=200,
+            previous=shift["id"],
+            reason="Остальное изъяли до открытия",
+        )
+        self.assertEqual(next_shift["handoff"][0]["counted"], 5000)
         self.denied(
             404,
             self.a,

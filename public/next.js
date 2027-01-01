@@ -293,6 +293,7 @@ async function v4wallets() {
     "Свои кошельки",
     "<p>Личный учёт. Перенос денег между кошельками не меняет доходы и расходы журнала.</p>" +
       group(items, (x) => item(x.title, rub(x.balance))) +
+      (items.length ? '<details id="wallet-movements"></details>' : "") +
       choose("v4wallet", "Добавить кошелёк") +
       (items.length ? choose("v4daily", "Бюджет на день") : "") +
       (items.length > 1
@@ -312,6 +313,7 @@ async function v4wallets() {
       return v4wallets();
     },
   );
+  if(items.length)walletLine($("#wallet-movements"),items);
 }
 async function v4holds() {
   const x = await api("holds");
@@ -1040,11 +1042,13 @@ async function v4action(a, id, button) {
         "Сохранить",
         async (d) => {
           const { type, ...row } = d;
+          const before=data.entries.slice(), period=month, user=data.user.name;
           await api("entries/" + id + "/edit", {
             ...row,
             amount: money(d.amount, 1000000000) * (type === "in" ? 1 : -1),
           });
-          return changed("Запись обновлена");
+          await changed("Запись обновлена");
+          showJournalRecalculation(before,period,user);
         },
       );
     }

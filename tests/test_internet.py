@@ -511,3 +511,51 @@ class ProviderCases(Lab):
             recovery.restore(backup, target)
         self.assertFalse(target.exists())
         self.assertEqual(self.see()["due"], 0)
+
+    def test_change_plan_and_returned_device(self):
+        self.post(self.a, "internet/pay", **self.draft)
+
+        def advance(month, ref, plan, returned, expected):
+            self.clock.return_value = int(
+                datetime(2026, month, 10, tzinfo=UTC).timestamp()
+            )
+            fresh = self.session("owner")
+            prior = self.see(fresh, ref)
+            proposed = next(
+                t
+                for t in prior["options"]
+                if t["plan"] == plan and t["returned"] == returned
+            )
+            params = {
+                "bill": ref,
+                **{k: proposed[k] for k in ("plan", "period", "returned", "revision")},
+            }
+            path = "internet/renew-plan"
+            self.assertEqual(self.b.post("/api/" + path, json=params).status_code, 401)
+            self.assertEqual(
+                fresh.post(
+                    "/api/" + path, json={**params, "period": "2027-01"}
+                ).status_code,
+                409,
+            )
+            result = self.post(fresh, path, **params)
+            self.assertEqual(self.post(fresh, path, **params), result)
+            nxt = self.see(fresh, result["id"])
+            self.assertEqual(nxt["amount"], expected)
+            self.assertEqual(nxt["returned"], returned)
+            self.assertEqual(prior["title"], self.see(fresh, ref)["title"])
+            self.post(
+                fresh, "internet/pay", bill=nxt["id"], expected=expected, revision=0
+            )
+            return nxt["id"]
+
+        ref = self.ref
+        for month, plan, returned, amount in [
+            (3, "bay", False, 35000),
+            (4, "bay", False, 35000),
+            (5, "ray", False, 90000),
+            (6, "ray", True, 82000),
+            (7, "ray", True, 82000),
+            (8, "bay", False, 70000),
+        ]:
+            ref = advance(month, ref, plan, returned, amount)

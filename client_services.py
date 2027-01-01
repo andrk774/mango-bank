@@ -94,9 +94,43 @@ def permission(req: Request, d: Permission):
     return {"ok": True}
 
 
+def merge_pages(pages):
+    """A page boundary may include the previous transaction. Never dedupe by amount."""
+    seen = {}
+    for page in pages:
+        for row in page:
+            if row[0] in seen and seen[row[0]] != row:
+                s.error("Расхождение в повторной операции. Обновите источник", 409)
+            seen[row[0]] = row
+    return list(seen.values())
+
+
 def sample(bank, scope):
-    # The two mock reads model independent provider capabilities.
-    return BANKS[bank][1 if scope == "balance" else 2]
+    # Each synthetic source uses stable identifiers. The mock second page
+    # repeats the boundary entry, just like an inclusive pagination cursor.
+    if scope == "balance":
+        return BANKS[bank][1]
+    records = [
+        (f"{bank}-{i}", title, amount)
+        for i, (title, amount) in enumerate(BANKS[bank][2], 1)
+    ]
+    return merge_pages([records[:1], records])
+
+
+def balance_summary(connections, now):
+    balances = [item for item in connections if item["scope"] == "balance"]
+    if not balances:
+        return None
+    complete = all(
+        r["snapshot"] is not None and r["refreshed"] is not None for r in balances
+    )
+    stamps = [r["refreshed"] for r in balances if r["refreshed"] is not None]
+    return {
+        "total": sum(r["snapshot"] for r in balances) if complete else None,
+        "stale": not complete
+        or len(set(stamps)) != 1
+        or not 0 <= now - min(stamps) < 86400,
+    }
 
 
 @router.post("/sync")
@@ -106,18 +140,21 @@ def sync(req: Request):
         now = s.now()
         c.execute("DELETE FROM cs_grants WHERE owner=? AND expires<=?", (n, now))
         active = ctl.rows(c, "SELECT bank,scope FROM cs_grants WHERE owner=?", n)
+        updated = 0
         for g in active:
-            c.execute(
-                "UPDATE cs_grants SET refreshed=?,snapshot=? WHERE owner=? AND bank=? AND scope=?",
+            updated += c.execute(
+                """UPDATE cs_grants SET refreshed=?,snapshot=?
+                WHERE owner=? AND bank=? AND scope=? AND (refreshed IS NULL OR refreshed<=?)""",
                 (
                     now,
                     json.dumps(sample(g["bank"], g["scope"])),
                     n,
                     g["bank"],
                     g["scope"],
+                    now,
                 ),
-            )
-        return {"updated": len(active)}
+            ).rowcount
+        return {"updated": updated}
 
 
 class TripPlan(ctl.Input):
@@ -502,6 +539,10 @@ def overview(req: Request):
         for item in connections:
             if item["snapshot"] is not None:
                 item["snapshot"] = json.loads(item["snapshot"])
+                if item["scope"] == "operations":
+                    records = item["snapshot"]
+                    item["ids"] = [r[0] if len(r) == 3 else None for r in records]
+                    item["snapshot"] = [r[-2:] for r in records]
         trips = ctl.rows(
             c, "SELECT * FROM cs_trips WHERE owner=? ORDER BY rowid DESC", n
         )
@@ -562,6 +603,7 @@ def overview(req: Request):
         return {
             "now": now,
             "connections": connections,
+            "balance_summary": balance_summary(connections, now),
             "banks": {k: v[0] for k, v in BANKS.items()},
             "trips": trips,
             "purposes": PURPOSES,

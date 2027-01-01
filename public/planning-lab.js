@@ -10,6 +10,8 @@ async function planningLab(root) {
     fx: "Обмен",
     consent: "Условия и сообщения",
     practice: "Практикум",
+    tokens: "Жетоны и сборы",
+    scenarios: "Калькуляторы",
   };
   const lab = document.createElement("div");
   lab.className = "planning-lab";
@@ -324,6 +326,67 @@ async function planningLab(root) {
     body.innerHTML = mentor + (assignments || (mentor ? "" : noTasks));
   }
 
+  async function tokenScreen() {
+    const rewards = await request("/rewards");
+    const funds = rewards.mentor ? await request("/collections") : [];
+    const integer = (label,name,value,max=10000,min=0) =>
+      field(label,name,value,'type="number" min="'+min+'" max="'+max+'" step="1"');
+    const entry = (label,name) => field(label,name,"",'maxlength="64"');
+    const activity = (path, fields, text) =>
+      '<form data-pl-form="tokens" data-path="' + esc(path) + '"><div class="pl-fields">' +
+      fields + '</div>' + submit(text) + '</form>';
+    const market=await request("/market");
+    const verdict={waiting:"Ожидаются оценки",disputed:"Расхождение · отложено до согласования",check:"Эталон · проверить",clear:"Эталон · пропустить"};
+    const studies=rewards.mentor ? card("Независимая оценка учебного случая",
+       activity("/peer-review",entry("Второй наставник","peer")+entry("Ситуация без личных данных","title"),"Предложить пример")+
+       market.studies.map(x=>"<p>"+esc(x.title)+" · "+verdict[x.result]+"</p>"+
+          (x.my_vote?"Вы ответили":activity("/peer-review/"+x.id+"/check","","Требуется проверка")+
+          activity("/peer-review/"+x.id+"/clear","","Допустить"))).join("")):"";
+    const selectTask=name=>'<label>Поручение<select name="'+name+'">'+rewards.review.map(x=>'<option value="'+x.id+'">'+esc(x.student)+' · '+esc(x.title)+'</option>').join("")+'</select></label>';
+    const swap=market.swaps.map(x=>card("Предложение обмена",'<p>'+esc(x.task_a)+' · '+x.amount+' ↔ '+esc(x.task_b)+' · '+x.amount+'</p>'+
+      (x.signed?"Ваш ответ получен":activity("/swaps/"+x.id+"/accept","","Согласиться"))+
+      activity("/swaps/"+x.id+"/decline","","Отклонить"))).join("");
+    const shop=card("Учебная лавка и общие проекты",'<p>С каждого поручения после распределения доступны только жетоны на покупки в группе наставника. Одна покупка или один взнос на позицию. При недоборе к сроку взнос вернётся автоматически.</p>'+
+      Object.entries(market.funds).map(([name,balance])=>'<p>'+esc(name)+' · осталось '+balance+'</p>').join("")+
+      (rewards.mentor?activity("/market",entry("Позиция","title")+
+      '<label>Вид<select name="type"><option value="item">Товар</option><option value="project">Общий проект</option></select></label>'+
+      integer("Цена или цель сбора","goal",10,1000000,1)+integer("Количество, только для товаров","stock",1,1000,1)+integer("Срок в днях","days",7,30,1),"Предложить группе"):"")+
+      market.offers.map(x=>{
+        const isProject=x.kind==="project",path="/market/"+x.id;
+        return "<h4>"+esc(x.title)+" · "+esc(x.mentor)+"</h4><p>До "+new Date(x.until*1000).toLocaleDateString("ru-RU")+" · "+
+         (isProject?"Получено "+x.total+" из "+x.goal+(x.refund?" · взносы возвращены":" · остаток "+x.remaining):"Цена "+x.goal+" · осталось "+x.left)+
+         (x.expired?" · приём закрыт":"")+"</p>"+
+         (x.can_buy?activity(path+"/claim",entry("Объясните выбор","reason")+(isProject?integer("Взнос","amount",1,1000000,1):'<input type="hidden" name="amount" value="'+x.goal+'">'),isProject?"Внести жетоны":"Купить за жетоны"):"")+
+         (x.can_spend&&x.remaining?activity(path+"/spend",entry("Покупка или задача","reason")+integer("Сумма","amount",1,x.remaining,1),"Учесть расход"):"")+
+         x.outcomes.map(r=>"<p>"+esc(r.title)+" · "+r.amount+"</p>").join("")+
+         (x.result?"<p>Решение по остатку · "+esc(x.result)+"</p>":"")+
+         (x.can_vote?activity(path+"/vote/save","","В резерв")+activity(path+"/vote/gift","","На подарок"):"");
+      }).join("")+"<h4>Три недавних решения за неделю</h4>"+market.choices.map(x=>"<p>"+esc(x.title)+" · "+esc(x.reason)+"</p>").join(""));
+    const mine = rewards.assigned.map(x => {
+      const heading = esc(x.title) + " · " + x.amount + " жетонов";
+      if (!x.approved) return "<h4>"+heading+"</h4>Ожидает подтверждения";
+      if (x.gift!=null) return "<h4>"+heading+"</h4>" +
+        summary([["На покупки",x.amount-x.gift-x.dream],["В подарок",x.gift],["На мечту",x.dream],["Доплата наставника",x.bonus]]);
+      return "<h4>"+heading+"</h4><p>На покупки останется разница. Доплата к мечте · " +
+        x.bonus_percent + "% с округлением вниз. Распределить можно один раз.</p>" +
+        activity("/rewards/"+x.id+"/allocate",integer("В подарок","gift",0,x.amount) +
+          integer("На мечту","dream",0,x.amount),"Разложить по конвертам");
+    }).join("");
+    body.innerHTML = studies + swap + shop + card("Мои жетоны",mine || "<p>Ждём учебного поручения от наставника.</p>") +
+      (rewards.mentor ? card("Учебные поручения", (rewards.review.length>1 ? activity("/swaps",selectTask("first")+selectTask("second"),"Предложить обмен"):"")+
+        activity("/rewards",entry("Логин ученика","student") + entry("Поручение","title") +
+          '<label>Второй наставник · по желанию<input name="reviewer" maxlength="40"></label>' +
+          integer("Жетонов","amount",100,10000,1)+integer("Доплата к мечте, %","bonus_percent",50,100),
+          "Назначить") + rewards.review.map(x => activity("/rewards/"+x.id+"/approve",
+            "<p>"+esc(x.student)+" · "+esc(x.title)+" · "+x.amount+" жетонов</p>", "Подтвердить выполнение")).join("")) +
+        card("Сборы учебной группы", activity("/collections",entry("Цель","title")+integer("Жетонов","target",100,1000000,1),"Создать сбор") +
+          funds.map(f => "<h4>"+esc(f.title)+"</h4>" + summary([["Цель",f.target],["Взносы",f.total],["Назначено",f.reserve],["Свободно",f.available],["Сверх цели",f.excess]]) +
+            (f.excess ? "<p>Организатору нужно согласовать применение излишка. Он исключён из доступной суммы.</p>":"") +
+            f.entries.map(x => "<p>"+esc(x.label)+" · "+(x.kind==="reserve"?"резерв":"взнос")+" "+x.amount+"</p>").join("")+
+            activity("/collections/"+f.id,entry("Условное имя или покупка","label")+
+              '<label>Действие<select name="kind"><option value="contribute">Учесть взнос</option><option value="reserve">Назначить на покупку</option></select></label>'+
+              integer("Жетонов","amount",1,1000000,1),"Записать")).join("")) : "");
+  }
   async function show(tab) {
     resetOffer();
     for (const button of lab.querySelectorAll("[data-pl-tab]")) {
@@ -331,6 +394,12 @@ async function planningLab(root) {
     }
     body.innerHTML = "<p>Загружаем…</p>";
     switch (tab) {
+      case "tokens":
+        await tokenScreen();
+        break;
+      case "scenarios":
+        MangoCalculators.open(body);
+        break;
       case "loan":
         loanScreen(await request("/agreements"));
         break;
@@ -378,6 +447,17 @@ async function planningLab(root) {
 
   async function processForm(form, d) {
     switch (form.dataset.plForm) {
+      case "tokens": {
+        for (const key of ["gift","dream","bonus_percent","amount","target","days","goal","stock"]) if (key in d) d[key] = Number(d[key]);
+        if ("reviewer" in d && !d.reviewer) delete d.reviewer;
+        if ("kind" in d) {
+          form.dataset.key ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2,"0")).join("");
+          d.key = form.dataset.key;
+        }
+        await request(form.dataset.path,d);
+        await show("tokens");
+        break;
+      }
       case "loanPreview":
         renderLoanPreview(await request("/loans/preview", {
           amount: amount(d.amount), rate_bps: rate(d.rate), months: Number(d.months), first_due: d.first_due,

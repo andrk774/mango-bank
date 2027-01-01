@@ -72,6 +72,7 @@ jobs:
           python tests/internet_browser.py
           python tests/line_support_browser.py
           node tests/import_check.cjs
+          node tests/calculators.cjs
         env:
           BANK_CHROMIUM: ""
       - name: Exercise local recovery, data quality and contention fixtures

@@ -173,6 +173,14 @@ function dialog(title, html, label = "", callback = null) {
   modal.querySelector("[data-act=close]").focus();
   modal.scrollTop = 0;
 }
+// Broadcast only an invalidation signal, never balances, receipts or usernames.
+const receiptSession = typeof BroadcastChannel === "function" ? new BroadcastChannel("mango-bank-login") : null;
+if(receiptSession)receiptSession.onmessage=()=>{
+  if(data && modal.open && modal.querySelector('[data-act="trPdf"],#receipt-list')){
+    close();
+    login();
+  }
+};
 function login() {
   supportStep = "home";
   supportCode = "NONE";
@@ -227,6 +235,8 @@ function historyDialog(reset = false) {
   dialog("История демо-счёта", `<p>Демо-счёт @${esc(data.user.name)} · ${esc(month)}. Фильтры действуют внутри выбранного месяца.</p>
     <div class="two">${field("С даты", "from", 'type="date"', saved.from)}${field("По дату", "to", 'type="date"', saved.to)}</div>
     <label>Категория<select name="history-category"><option value="">Все категории</option>${categories.map((c) => `<option value="${esc(c)}"${c === saved.category ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+    <details id="period-view"><summary>Недели и расходы по часам</summary><div></div></details>
+    <details id="receipt-list"><summary>Комплект квитанций</summary><div></div></details>
     ${bankAccess.handed()}<button type="button" id="history-reset">Сбросить фильтры</button><p id="history-count" role="status"></p><div id="history-results"></div>
     ${data.history.length === 500 ? "<p>Доступны последние 500 операций выбранного месяца.</p>" : ""}`);
   const form = modal.querySelector("#action");
@@ -236,9 +246,12 @@ function historyDialog(reset = false) {
     const invalid = state.from && state.to && state.from > state.to;
     const rows = invalid ? [] : data.history.filter((row) => (!state.from || row.day >= state.from) && (!state.to || row.day <= state.to) && (!state.category || row.category === state.category));
     modal.querySelector("#history-count").textContent = invalid ? "Начало периода должно быть не позже конца." : `Найдено операций: ${rows.length}`;
+    const listing=form.querySelector("#receipt-list div");
+    if (listing && !form.querySelector("#receipt-list").hidden) receiptTools.options(listing,rows);
+    periodView(form.querySelector("#period-view div"),rows,state.category);
     modal.querySelector("#history-results").innerHTML = rows.length ? transactions(rows) : "<p>По выбранным фильтрам операций нет.</p>";
   };
-  form.addEventListener("change", refresh);
+  form.addEventListener("change", e=>{if(!e.target.closest("details"))refresh()});
   form.querySelector("#history-reset").addEventListener("click", () => {
     form.elements.from.value = form.elements.to.value = form.elements["history-category"].value = "";
     refresh();
@@ -661,7 +674,18 @@ async function changed(msg) {
   message(msg);
 }
 async function act(a, id, button) {
-  if (["atelier","resetPalette","switchHand","largeReceipt"].includes(a)) return bankAccess.act(a);
+  if (a==="guardReceipt" && button && !button.closest("dialog")){
+    const who=data?.user.name;
+    modal.addEventListener("close",()=>{
+      if (!modal.open && button.isConnected && data?.user.name===who){
+        button.focus({preventScroll:true});
+        button.scrollIntoView({block:"nearest",behavior:"instant"});
+      }
+    },{once:true});
+  }
+  if (["receiptRoll","receiptPractice","receiptPack","largeReceipt"].includes(a))
+    return receiptTools.print(a,id,button);
+  if (["atelier","resetPalette","switchHand"].includes(a)) return bankAccess.act(a);
   if (a.startsWith("buyer"))return buyerTools.act(a,id,button);
   if (a.startsWith("study"))return bankStudy.act(a,id);
   // Catalog lessons carry an ID. The classroom lobby uses the same action without one.
@@ -690,6 +714,7 @@ async function act(a, id, button) {
   if (a === "close") return close();
   if (a === "logout") {
     await api("logout", {});
+    receiptSession?.postMessage("changed");
     return login();
   }
   if (Object.hasOwn(routes, a)) {
@@ -911,6 +936,7 @@ document.addEventListener("submit", async (e) => {
   try {
     if (f.id === "signin") {
       await api("login", d);
+      receiptSession?.postMessage("changed");
       await load();
     } else if (f.id === "transfer") {
       await reviewTransfer(f, d);

@@ -68,7 +68,7 @@ def exercise(p, base, users):
         "window.print=()=>window.didPrint=!!document.querySelector('dialog.large-copy.lefty')"
     )
     p.click("dialog [data-act=largeReceipt]")
-    assert p.evaluate("window.didPrint")
+    p.wait_for_function("window.didPrint === true")
     p.click("dialog [data-act=close]")
     p.click("[data-act=history]")
     expect(p.locator("dialog.lefty")).to_be_visible()

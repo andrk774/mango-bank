@@ -34,6 +34,23 @@ class TransferRiskEdges(Lab):
                 c.execute("SELECT tx,amount FROM transfer_clock WHERE owner='owner'")
             )
 
+    def test_cancel_from_other_tab_at_timer_boundary(self):
+        other = self.session("owner")
+        draft = self.order(8_000_000)
+        hold = self.post(self.a, "transfer", **draft)["hold"]
+        path = "/api/holds/" + hold
+        self.assertEqual(other.post(path, json={"action": "confirm"}).status_code, 409)
+        ready = self.a.get("/api/holds").json()["items"][0]["ready"]
+        self.clock.return_value = ready
+        with ThreadPoolExecutor(2) as pool:
+            cancelled = pool.submit(self.a.post, path, json={"action": "cancel"})
+            reading = pool.submit(other.get, "/api/holds")
+            self.assertTrue(cancelled.result().raise_for_status().json()["cancelled"])
+            reading.result().raise_for_status()
+        self.assertEqual(other.post(path, json={"action": "confirm"}).status_code, 404)
+        self.assertEqual(self.a.get("/api/holds").json()["items"], [])
+        self.assertFalse(self.committed())
+
     def test_two_tabs_cross_series_threshold_once(self):
         # Each draft fits on its own. Together they reach 90%, not 100%.
         clients = (self.a, self.session("owner"))

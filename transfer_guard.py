@@ -358,6 +358,23 @@ def receipt(req: Request, tx: str):
         if not r:
             s.error("Квитанция не найдена", 404)
         out = dict(r, fee=0, is_return=bool(r["is_return"]))
+        # Only link posted rows in the requesting user's own ledger.
+        if r["is_return"]:
+            linked = c.execute(
+                """SELECT l.tx,l.amount FROM transfer_returns r
+                   JOIN sent p ON p.name=r.owner AND p.k=r.k
+                   JOIN ledger l ON l.tx=r.original AND l.name=? AND l.counterparty=?
+                   WHERE p.tx=? AND r.owner=?""",
+                (n, r["counterparty"], tx, n if r["amount"] < 0 else r["counterparty"]),
+            ).fetchone()
+            if linked:
+                payer = n if linked["amount"] > 0 else r["counterparty"]
+                peer = r["counterparty"] if payer == n else n
+                out["pair"] = {
+                    "tx": linked["tx"],
+                    "amount": abs(linked["amount"]),
+                    "outstanding": remaining(c, payer, linked["tx"], peer),
+                }
         if r["amount"] > 0:
             out["remaining"] = remaining(c, n, tx, r["counterparty"])
         return out

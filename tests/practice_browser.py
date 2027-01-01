@@ -15,6 +15,34 @@ def exercise(browser, base, users):
     page.fill("#signin [name=name]", "alex")
     page.fill("#signin [name=password]", users["alex"])
     page.click("#signin button")
+    page.wait_for_selector(".profile [data-act=desk]")
+    page.evaluate("""async () => {
+        const a = await api("wallets",{title:"Накопления",opening:100000});
+        const b = await api("wallets",{title:"Билет",opening:0});
+        for(const amount of [100,250]) await api("wallets/move",{src:a.id,dst:b.id,key:key(),amount});
+        await v4wallets();
+    }""")
+    page.click("#wallet-movements summary")
+    slider = page.locator("#wallet-movements input[type=range]")
+    slider.focus()
+    slider.press("ArrowLeft")
+    expect(slider).to_have_value("0")
+    slider.press("ArrowLeft")
+    expect(slider).to_have_value("0")
+    expect(page.locator("#wallet-movements output")).to_contain_text("№ 1")
+    page.evaluate("""() => {
+      const select=document.querySelector("#wallet-movements select");
+      for(const name of ["Билет","Накопления","Билет"]){
+        select.value = [...select.options].find(o=>o.text===name).value;
+        select.dispatchEvent(new Event("change"));
+      }
+    }""")
+    expect(page.locator("#wallet-movements output")).to_contain_text("Накопления")
+    expect(page.locator("#wallet-movements .wallet-view p")).to_contain_text("Билет")
+    with page.expect_download() as data:
+        page.click("#wallet-movements button")
+    assert len(data.value.path().read_text(encoding="utf-8-sig").splitlines()) == 3
+    page.click("dialog [data-act=close]")
     page.click(".profile [data-act=desk]")
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
     page.click('[data-id="workplace"]')
@@ -59,6 +87,34 @@ def exercise(browser, base, users):
     ]:
         page.click("[data-work=" + tab + "]")
         page.wait_for_selector(selector)
+        if tab == "planning":
+            page.click("[data-pl-tab=tokens]")
+            expect(page.locator(".pl-body")).to_contain_text("Мои жетоны")
+            expect(page.locator(".pl-body")).to_contain_text("Учебная лавка")
+            page.click("[data-pl-tab=scenarios]")
+            page.set_viewport_size({"width": 320, "height": 760})
+            tools = page.locator(".pl-body select")
+            for value in tools.locator("option").evaluate_all(
+                "(options)=>options.map(o=>o.value)"
+            ):
+                tools.select_option(value)
+                page.click(".pl-body form button.primary")
+                expect(page.locator(".pl-body .pl-summary b").first).to_be_visible()
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= innerWidth"
+                ), value
+            tools.select_option("reconnect")
+            with page.expect_download() as archive:
+                page.locator(".pl-summary button").click()
+            history = archive.value.path().read_text()
+            assert "А-17/451 ↔ A-29/451" in history
+            tools.select_option("batch")
+            page.locator(".pl-summary button").click()
+            page.fill(".pl-body [name=cost]", "800")
+            page.click(".pl-body form button.primary")
+            expect(page.locator("[data-archive]")).to_contain_text("400")
+            page.click("[data-pl-tab=loan]")
+            page.wait_for_selector(selector)
         if tab != "checks":
             capture(tab)
         for width in [320, 390, 900, 1440]:

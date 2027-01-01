@@ -179,12 +179,18 @@ async function showProductBanner(channel) {
   const plus = (name) => `<span class="hub-muted">${esc(name)}</span>`;
   const label = (t) => `<p class="hub-muted">${esc(t)}</p>`;
   function banks(x) {
+    const summary=x.balance_summary;
+    const balances=x.connections.filter(p => p.scope === "balance");
+    const total = summary ? `<details class="hub-card">
+      <summary>Общий остаток · ${summary.total==null?"неполные данные":rub(summary.total)}${summary.stale?" · данные устарели":""}</summary>
+      ${balances.map(p => label(x.banks[p.bank] + " · " + (p.snapshot == null ? "ожидает обновления" : rub(p.snapshot) + " · " + hubStamp(p.refreshed)))).join("")}
+    </details>` : "";
     return (
       label(
         "Учебные подключения. Выберите срок для каждого разрешения, затем обновите данные.",
       ) +
       `<div class="hub-line">${act("sync", "Обновить разрешённые данные", {}, "primary")}</div>` +
-      list(
+      total + list(
         Object.entries(x.banks).map(([bank, title]) =>
           card(
             title,
@@ -195,7 +201,7 @@ async function showProductBanner(channel) {
                 );
                 const value = p?.snapshot;
                 return `<div class="hub-row"><h3>${scope === "balance" ? "Остаток" : "Операции"}</h3>${p ? label("Доступ до " + hubStamp(p.expires)) : ""}
-   ${value != null ? (scope === "balance" ? `<strong>${rub(value)}</strong>` : value.map(([t, a]) => `<p>${esc(t)} · ${rub(a)}</p>`).join("")) + label("Обновлено " + hubStamp(p.refreshed)) : label(p ? "Ожидает обновления" : "Доступ закрыт")}
+   ${value != null ? (scope === "balance" ? `<strong>${rub(value)}</strong>` : value.map(([t, a], i) => `<p>${esc(t)} · ${rub(a)} ${p.ids?.[i] ? plus(p.ids[i]) : ""}</p>`).join("")) + label("Обновлено " + hubStamp(p.refreshed)) : label(p ? "Ожидает обновления" : "Доступ закрыт")}
    ${p ? act("permission", "Отозвать", { bank, scope, expires: 0 }) : `<form data-hub-form="permission"><input type="hidden" name="bank" value="${bank}"><input type="hidden" name="scope" value="${scope}"><label>Открыть на<select name="days">${[1, 7, 30, 90].map((n) => opt(n, n + " дн.")).join("")}</select></label>${send("Разрешить")}</form>`}</div>`;
               })
               .join(""),

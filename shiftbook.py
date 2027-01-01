@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS practice_shifts(
  opened_by TEXT NOT NULL REFERENCES profiles, opened INTEGER NOT NULL,
  opening INTEGER NOT NULL CHECK(opening>=0), closed INTEGER,
  closed_by TEXT REFERENCES profiles);
+CREATE TABLE IF NOT EXISTS practice_transfer(
+ previous INTEGER NOT NULL REFERENCES practice_shifts, actor TEXT NOT NULL REFERENCES profiles, counted INTEGER NOT NULL,
+ expected INTEGER NOT NULL, next INTEGER REFERENCES practice_shifts, reason TEXT,PRIMARY KEY(previous,actor));
 CREATE UNIQUE INDEX IF NOT EXISTS open_practice_shift ON practice_shifts(owner)
  WHERE closed IS NULL;
 CREATE INDEX IF NOT EXISTS practice_shift_history ON practice_shifts(owner,id DESC);
@@ -33,6 +36,9 @@ CREATE TABLE IF NOT EXISTS practice_cash(
  kind TEXT NOT NULL CHECK(kind IN ('receipt','expense','correct','count')),
  amount INTEGER NOT NULL CHECK(amount>=0), delta INTEGER NOT NULL,
  entry INTEGER REFERENCES practice_cash, reason TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS practice_safe(
+ entry INTEGER PRIMARY KEY REFERENCES practice_cash, receiver TEXT REFERENCES profiles,
+ accepted INTEGER);
 CREATE INDEX IF NOT EXISTS practice_events ON practice_cash(shift,id);
 CREATE TABLE IF NOT EXISTS practice_registers(
  id INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES profiles,
@@ -93,10 +99,26 @@ def cash_state(c, owner, sid):
             amounts[target] = row["amount"]
             # A corrected journal needs a new physical count before closure.
             actual = None
+    transfers = ctl.rows(
+        c,
+        """SELECT p.entry,p.receiver,p.accepted,e.actor FROM practice_safe p
+        JOIN practice_cash e ON p.entry=e.id WHERE e.shift=? ORDER BY p.entry""",
+        sid,
+    )
     return dict(
         header,
+        safe=[
+            {**r, "amount": amounts[r["entry"]]}
+            for r in transfers
+            if amounts[r["entry"]]
+        ],
         events=events,
         revision=revision,
+        handoff=ctl.rows(
+            c,
+            "SELECT previous,counted,expected,reason FROM practice_transfer WHERE next=?",
+            sid,
+        ),
         expected=expected,
         actual=actual,
         difference=actual - expected if actual is not None else None,
@@ -155,6 +177,43 @@ def consult(req: Request, bid: str):
 
 class Opening(ctl.Input):
     opening: Cash
+    reason: str = Field(default="", max_length=180)
+    previous: int | None = Field(default=None, strict=True, ge=1, le=2**53 - 1)
+
+
+def handover(c, owner, actor, d):
+    last = c.execute(
+        "SELECT id FROM practice_shifts WHERE owner=? AND closed IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (owner,),
+    ).fetchone()
+    if not last:
+        return None
+    expected = cash_state(c, owner, last[0])["expected"]
+    c.execute(
+        "INSERT OR IGNORE INTO practice_transfer(previous,actor,counted,expected) VALUES(?,?,?,?)",
+        (last[0], actor, d.opening, expected),
+    )
+    counted = c.execute(
+        "SELECT counted FROM practice_transfer WHERE previous=? AND actor=?",
+        (last[0], actor),
+    ).fetchone()[0]
+    return {
+        "previous": last[0],
+        "first": counted,
+        "expected": expected,
+        "difference": d.opening - expected,
+    }
+
+
+@router.post("/handoff")
+def prepare_shift(req: Request, d: Opening):
+    with s.db(True) as c:
+        actor, owner = cashier(c, req, d.opening)
+        if c.execute(
+            "SELECT 1 FROM practice_shifts WHERE owner=? AND closed IS NULL", (owner,)
+        ).fetchone():
+            s.error("Касса уже открыта", 409)
+        return handover(c, owner, actor, d)
 
 
 @router.post("/shifts")
@@ -165,11 +224,32 @@ def open_shift(req: Request, d: Opening):
             "SELECT 1 FROM practice_shifts WHERE owner=? AND closed IS NULL", (owner,)
         ).fetchone():
             s.error("Сначала закройте текущую смену", 409)
+        transfer = handover(c, owner, actor, d)
+        if d.previous is not None and (
+            not transfer or d.previous != transfer["previous"]
+        ):
+            s.error("Прошла другая смена. Повторите пересчёт", 409)
+        if (
+            transfer
+            and (transfer["difference"] or transfer["first"] != transfer["expected"])
+            and not d.reason.strip()
+        ):
+            s.error("Объясните расхождение с предыдущей сменой", 409)
         sid = c.execute(
             """INSERT INTO practice_shifts(owner,opened_by,opened,opening)
                VALUES(?,?,?,?)""",
             (owner, actor, s.now(), d.opening),
         ).lastrowid
+        if transfer:
+            c.execute(
+                "UPDATE practice_transfer SET next=?,reason=? WHERE previous=? AND actor=?",
+                (
+                    sid,
+                    s.clean(d.reason, 180) if d.reason.strip() else "",
+                    transfer["previous"],
+                    actor,
+                ),
+            )
         ctl.event(c, actor, "practice.open", sid, "demo")
         return cash_state(c, owner, sid)
 
@@ -182,6 +262,7 @@ def shift(req: Request, sid: Reference):
 
 class CashAction(ctl.Input):
     kind: Literal["receipt", "expense", "correct", "count", "close"]
+    to_safe: bool = Field(default=False, strict=True)
     revision: int = Field(strict=True, ge=0, le=9223372036854775807)
     amount: Cash | None = None
     entry: int | None = Field(default=None, strict=True, gt=0, le=9223372036854775807)
@@ -195,6 +276,8 @@ def change_shift(req: Request, sid: Reference, d: CashAction):
         state = cash_state(c, owner, sid)
         if state["closed"] is not None or state["revision"] != d.revision:
             s.error("Смена закрыта или журнал изменился. Обновите данные.", 409)
+        if d.to_safe and d.kind != "expense":
+            s.error("В сейф переводят только расход")
         if (d.kind == "correct") != (d.entry is not None):
             s.error("Укажите исходную операцию только для исправления")
         if d.kind == "close":
@@ -222,6 +305,11 @@ def change_shift(req: Request, sid: Reference, d: CashAction):
                     )
                     if d.entry not in state["amounts"]:
                         s.error("Выберите приход или расход этой смены", 404)
+                    if c.execute(
+                        "SELECT 1 FROM practice_safe WHERE entry=? AND accepted IS NOT NULL",
+                        (d.entry,),
+                    ).fetchone():
+                        s.error("Принятую передачу нельзя исправлять.", 409)
                     delta = d.amount - state["amounts"][d.entry]
                     if original["kind"] == "expense":
                         delta = -delta
@@ -233,12 +321,32 @@ def change_shift(req: Request, sid: Reference, d: CashAction):
                     s.error("Сумма операции не изменилась")
                 if not 0 <= state["expected"] + delta <= 100000000:
                     s.error("Остаток должен быть от 0 до 1 000 000 ₽", 409)
-            c.execute(
+            movement = c.execute(
                 """INSERT INTO practice_cash(shift,actor,at,kind,amount,delta,entry,reason)
                    VALUES(?,?,?,?,?,?,?,?)""",
                 (sid, actor, s.now(), d.kind, d.amount, delta, d.entry, d.reason),
             )
+            if d.to_safe:
+                c.execute(
+                    "INSERT INTO practice_safe(entry) VALUES(?)", (movement.lastrowid,)
+                )
         ctl.event(c, actor, "practice." + d.kind, sid, "demo")
+        return cash_state(c, owner, sid)
+
+
+@router.post("/shifts/{sid}/safe/{entry}")
+def accept_safe(req: Request, sid: Reference, entry: Reference):
+    with s.db(True) as c:
+        actor, owner = cashier(c, req, 0)
+        state = cash_state(c, owner, sid)
+        transfer = next((m for m in state["safe"] if m["entry"] == entry), None)
+        if not transfer or transfer["accepted"] or transfer["actor"] == actor:
+            s.error("Передачу один раз принимает другой кассир.", 409)
+        c.execute(
+            "UPDATE practice_safe SET receiver=?,accepted=? WHERE entry=?",
+            (actor, s.now(), entry),
+        )
+        ctl.event(c, actor, "practice.safe", entry, "demo")
         return cash_state(c, owner, sid)
 
 

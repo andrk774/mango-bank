@@ -137,6 +137,10 @@ class TransferGuard(Lab):
                 self.assertIs(r["is_return"], operation == refund)
                 self.assertNotIn("Личный комментарий", str(r))
                 self.assertNotIn("return_of", r)
+                if operation == refund:
+                    self.assertEqual(
+                        r["pair"], {"tx": tx, "amount": 4000, "outstanding": 3875}
+                    )
         self.assertEqual(guest.get(path + tx).json()["remaining"], 3875)
         self.assertEqual(self.b.get(path + refund).status_code, 404)
         guest.cookies.clear()
