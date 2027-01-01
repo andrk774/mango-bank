@@ -251,17 +251,20 @@ class CompareOperations(Lab):
     def test_heartbeat_distinct_from_zero_holds(self):
         self.assertTrue(self.report(self.watch)["monitor"]["stale"])
         now = s.now()
-        with s.db(True) as c:
+        with patch.object(s, "now", return_value=now) as clock, s.db(True) as c:
             c.execute("INSERT OR REPLACE INTO heartbeat VALUES(1,?)", (now,))
             self.assertTrue(ops.status(c)["stale"])
             ops.maintenance(c)
+            self.assertEqual(ops.status(c)["last"], now)
             self.assertFalse(ops.status(c)["stale"])
-            with patch.object(s, "now", return_value=now + 181):
-                self.assertTrue(ops.status(c)["stale"])
-                c.execute("UPDATE heartbeat SET at=?", (s.now(),))
-                self.assertTrue(ops.status(c)["stale"])
-                ops.maintenance(c)
-                self.assertFalse(ops.status(c)["stale"])
+            clock.return_value = now + 180
+            self.assertFalse(ops.status(c)["stale"])
+            clock.return_value = now + 181
+            self.assertTrue(ops.status(c)["stale"])
+            c.execute("UPDATE heartbeat SET at=?", (s.now(),))
+            self.assertTrue(ops.status(c)["stale"])
+            ops.maintenance(c)
+            self.assertFalse(ops.status(c)["stale"])
             self.assertEqual(ops.status(c)["signals"], [])
             self.assertEqual(
                 c.execute("SELECT count(*) FROM mc_signals").fetchone()[0], 1
