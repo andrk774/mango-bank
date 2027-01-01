@@ -481,16 +481,19 @@ async function planList() {
   );
 }
 async function approvals() {
-  const x = await api("guardian"),
-    status = {
-      allow: "Выполнено",
-      deny: "Отклонено",
-      pending: "Ожидает",
-      cancel: "Отменено",
-      review: "Нужно уточнение",
-      revoked: "Согласие отозвано",
-      expired: "Срок вышел",
-    };
+  // The user may close the transfer result or open another dialog during the request.
+  const origin = modal.open ? modal.firstElementChild : null;
+  const x = await api("guardian");
+  if (origin ? !modal.open || origin !== modal.firstElementChild : modal.open) return;
+  const status = {
+    allow: "Выполнено",
+    deny: "Отклонено",
+    pending: "Ожидает",
+    cancel: "Отменено",
+    review: "Нужно уточнение",
+    revoked: "Согласие отозвано",
+    expired: "Срок вышел",
+  };
   dialog(
     "Второе подтверждение",
     "<p>Только демо-переводы. До принятия приглашения отправка приостановлена. Помощник увидит логины и сумму заявки на 24 часа, историю решений на 7 дней. Отзыв отменит все ожидающие запросы. Средства не резервируются.</p>" +

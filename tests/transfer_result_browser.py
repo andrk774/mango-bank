@@ -196,8 +196,24 @@ def exercise(browser, base, users):
     outcome("pending")
     shot("pending")
     action("approvals")
-    expect(dialog).to_contain_text("Второе подтверждение")
-    action("close")
+    # The previous scene already contains this phrase on the navigation button.
+    expect(dialog.locator("#dialog-title")).to_have_text("Второе подтверждение")
+    expect(dialog.locator("input[name=helper]")).to_have_value("max")
+    expect(dialog).to_contain_text("@anna · 21")
+
+    # A late reply must not resurrect an approval screen the user has closed.
+    def close_before_reply(route):
+        response = route.fetch()
+        try:
+            assert response.ok
+            action("close")
+            expect(dialog).not_to_be_visible()
+        finally:
+            route.fulfill(response=response)
+
+    page.route("**/api/guardian", close_before_reply, times=1)
+    page.evaluate("approvals()")
+    expect(dialog).not_to_be_visible()
     assert page.request.get(base + "/api/state").json()["balance"] == before - 5000
     page.evaluate("api('guardian',{helper:''})")
     page.emulate_media(reduced_motion="reduce")
