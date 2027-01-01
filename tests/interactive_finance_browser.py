@@ -188,7 +188,7 @@ def login(page, url, users, name):
 
 with server() as (base, users), sync_playwright() as p:
     browser = p.chromium.launch(
-        executable_path=os.getenv("BANK_CHROMIUM", shutil.which("chromium"))
+        executable_path=os.getenv("BANK_CHROMIUM", shutil.which("chromium")) or None
     )
     page = browser.new_page(viewport={"width": 390, "height": 800})
     page.set_default_timeout(12000)
