@@ -1206,3 +1206,7 @@ progress.over {
   border-radius: 14px;
   padding: 12px;
 }
+
+.pl-body .atm-keys {display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}
+.pl-body .atm-keys button {min-width:0;overflow-wrap:anywhere;padding-inline:3px}
+.pl-body .atm-attempt {border-top:1px solid currentColor}

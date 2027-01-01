@@ -402,7 +402,42 @@ def preview(req: Request, d: Transfer):
 
 @app.post("/api/transfer")
 def transfer(req: Request, d: Transfer):
-    return perform_transfer(req, d, review=False)
+    result = perform_transfer(req, d, review=False)
+    return (
+        {**result, "key": str(d.key)}
+        if req.headers.get("X-Mango-Transfer-Keys") == "1"
+        else result
+    )
+
+
+class TransferLookup(ctl.Input):
+    key: uuid.UUID
+
+
+@app.post("/api/transfer/lookup")
+def lookup_transfer(req: Request, d: TransferLookup):
+    key = str(d.key)
+    with s.db() as c:
+        owner = s.user(c, req)
+        result = {"key": key}
+        sent = c.execute(
+            "SELECT tx FROM sent WHERE name=? AND k=?", (owner, key)
+        ).fetchone()
+        if sent:
+            return {**result, "tx": sent[0]}
+        for table, waiting, field in (
+            ("permissions", "pending", "pending"),
+            ("holds", "waiting", "hold"),
+        ):
+            row = c.execute(
+                f"SELECT state,expires,id FROM {table} WHERE owner=? AND k=?",
+                (owner, key),
+            ).fetchone()
+            if row:
+                if row[0] == waiting and row[1] > s.now():
+                    return {**result, field: row[2]}
+                return {**result, "cancelled": True}
+        return result
 
 
 @app.post("/api/safety/recheck")

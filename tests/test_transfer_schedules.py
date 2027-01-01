@@ -433,3 +433,61 @@ class Schedules(Lab):
         self.assertEqual(self.a.get("/api/state").json()["balance"], 9_996_000)
         self.post(helper, "guardian/" + pending, decision="allow")
         self.assertEqual(self.a.get("/api/state").json()["balance"], 9_992_000)
+
+    def test_quarterly_skip_and_refresh(self):
+        saved = self.create(period="quarterly")
+        url = PATH + "/" + saved["id"] + "/skip"
+        body = {"due": self.first}
+        self.assertEqual(self.b.post(url, json=body).status_code, 404)
+        self.assertEqual(
+            self.a.post(url, json=body).json()["next_at"], noon("2028-04-30")
+        )
+        self.assertEqual(self.a.post(url, json=body).status_code, 409)
+        self.tick(noon("2028-04-30"))
+        self.assertEqual(
+            self.items(self.session("owner"))[0]["next_at"], noon("2028-07-31")
+        )
+
+    def test_ceiling_and_replay(self):
+        self.create(ceiling=10000)
+        for i in range(3):
+            self.tick(self.first + i * DAY)
+            self.tick(self.first + i * DAY)
+        (item,) = self.items(self.session("owner"))
+        self.assertEqual(item["paid"], 8000)
+        self.assertEqual(item["state"], "paused")
+        self.assertIn("лимит серии", item["reason"])
+
+    def test_pending_decision_and_same_amount(self):
+        helper = self.add("helper")
+        self.post(self.a, "guardian", helper="helper")
+        self.post(helper, "helper/owner", action="accept")
+        key = uid()
+        pid = self.post(self.a, "transfer", recipient="client", amount=4000, key=key)[
+            "pending"
+        ]
+        self.assertEqual(self.post(self.a, "transfer/lookup", key=key)["pending"], pid)
+        self.assertEqual(self.post(self.b, "transfer/lookup", key=key), {"key": key})
+        self.post(helper, "guardian/" + pid, decision="allow")
+        self.assertNotEqual(
+            self.post(self.a, "transfer/lookup", key=key)["tx"], self.tx
+        )
+
+    def test_33_owners_no_starvation(self):
+        self.create()
+        for i in range(32):
+            actor = self.add("demo" + str(i))
+            tx = self.post(
+                actor, "transfer", recipient="client", amount=4000, key=uid()
+            )["tx"]
+            self.post(actor, "transfer-schedules", **dict(self.plan, tx=tx))
+        self.tick(self.first)
+        self.tick(self.first)
+        with s.db() as c:
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM transfer_schedules WHERE last_status='sent'"
+                ).fetchone()[0],
+                33,
+            )
+            self.assertEqual(c.execute("SELECT count(*) FROM sent").fetchone()[0], 66)

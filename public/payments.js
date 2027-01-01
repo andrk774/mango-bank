@@ -218,11 +218,15 @@ function paySaveTemplate(form, serviceId) {
 
 // Never submit on behalf of the user. The existing preview/hold/approval flow
 // stays the only way to complete a transfer.
-function payDraft({ to, amount = "", note = "" }) {
+function payDraft({ to, amount = "", note = "", origin = "" }) {
   if (to === data.user.name) return fail(Error("Выберите другого получателя"));
   close();
   view = "send";
   render(to);
+  if(origin){
+    const hint=document.createElement("small");hint.textContent="Реквизиты · "+origin;hint.className="qr-origin";
+    $("#transfer").prepend(hint);
+  }
   $("#transfer [name=amount]").value = amount.replace(".", ",");
   $("#transfer [name=note]").value = note;
   window.scrollTo(0, 0);
@@ -348,7 +352,25 @@ function payRequest() {
         `<div class="pay-code"></div><b>@${esc(to)} · ${amount ? rub(money(amount), true) : "Сумму выберет отправитель"}</b>` +
         "<p>Только для учебных переводов Mango Bank.</p>" +
         btn("payRequest", "Изменить сумму", "Pencil", "secondary"));
-      $(".pay-code").append(canvas);
+      const root=$(".pay-code");
+      root.append(canvas);
+      const label=document.createElement("label"),slider=document.createElement("input"),result=document.createElement("small");
+      label.textContent="Проверка печати · ширина в пикселях";
+      Object.assign(slider,{type:"number",value:180,min:12,max:1200,step:1});
+      label.append(slider);root.append(label,result);
+      const {decode}=await import("./vendor/qr-codec.js");
+      const expected="mango:transfer?to="+to+(amount?"&amount="+amount:"");
+      slider.oninput=()=>{
+        if(!slider.value||!slider.validity.valid){result.textContent="Укажите ширину от 12 до 1200.";return;}
+        const preview=document.createElement("canvas");
+        const size=Number(slider.value);
+        preview.width=preview.height=size;
+        const ctx=preview.getContext("2d");ctx.drawImage(canvas,0,0,size,size);
+        let readable=false;
+        try{readable=decode(ctx.getImageData(0,0,size,size))===expected;}catch{}
+        result.textContent=readable?"Уменьшенная копия читается.":"Увеличьте размер вывески.";
+      };
+      slider.oninput();
     });
 }
 

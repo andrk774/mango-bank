@@ -73,7 +73,10 @@ window.compareControl = async function compareControl(root) {
         )
         .join(
           "",
-        )}</div><p>Отчёты строятся из локальной базы. Контрольный сигнал проверяет работу службы отдельно от числа бизнес-событий.</p>`;
+        )}</div><details class="mco-card"><summary>Эксперимент A/B · качество сравнения</summary>
+      ${submit("experiment","Сверить группы",input("Период для ответа, дней","horizon",7,1,90,"1")+
+          input("Доля A, %","share_a",50,0,100)+input("Полезный рост, п. п.","goal",2,0,100)+input("Предел отказов, %","max_refusal",20,0,100))}
+      <div data-experiment aria-live="polite"></div></details><p>Отчёты строятся из локальной базы. Контрольный сигнал проверяет работу службы отдельно от числа бизнес-событий.</p>`;
   }
   function lossPanel() {
     const groups = [
@@ -396,6 +399,16 @@ window.compareControl = async function compareControl(root) {
     pending = true;
     try {
       let payload = {};
+      if(action==="experiment"){
+        const r=await apiCall("/experiment",{horizon:+v.horizon,share_a:cents("share_a"),goal:cents("goal"),max_refusal:cents("max_refusal")});
+        if(!f.isConnected)return;
+        const summary=r.groups.map(g=>g.n?`<p>Группа ${esc(g.variant)} · n=${g.n} · выбор ${percent(g.conversion.rate)} · 95% ДИ ${percent(g.conversion.low)}–${percent(g.conversion.high)} · отказы ${percent(g.refusal.rate)} · при равных долях продуктов ${g.adjusted===null?"нет пересечения":percent(g.adjusted)}</p>`:"<p>Нет завершённых наблюдений для "+esc(g.variant)+"</p>");
+        box.querySelector("[data-experiment]").innerHTML=summary.join("")+
+          "<p>"+(r.imbalance?"Проверьте доли групп. ":"")+"Смешанных профилей "+r.mixed+" · нарушен порядок "+(r.excluded.order||0)+" · срок не истёк "+(r.excluded.waiting||0)+"</p>"+
+          "<p>"+(r.gain===null?"Недостаточно данных":r.meets_goal?"Цель роста достигнута":"Рост ниже цели")+(r.review?" · пересмотрите вывод из-за отказов":"")+"</p>"+
+          r.segments.map(g=>"<p>"+esc(g.variant)+" · "+esc(g.visit)+" визит · "+esc(g.version)+" · выбор "+g.chosen+" из "+g.n+"</p>").join("");
+        return;
+      }
       if (action === "loss") {
         const result = await apiCall("/loss", {
           groups: [0, 1].map((i) => ({

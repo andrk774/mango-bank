@@ -38,3 +38,21 @@
   display: block;
   image-rendering: pixelated;
 }
+/* Keep the stop control in the viewport even if the dialog overflows at high zoom. */
+.pay-qr:has(video:not([hidden])) {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+.pay-qr video:not([hidden]) + button {
+  position: fixed;
+  z-index: 3;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(398px, 86%);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: 0 0 0 3px white, 0 4px 22px #10193255;
+}
+.pay-qr .qr-select canvas {width:100%;height:auto;cursor:crosshair;touch-action:manipulation}
+.pay-qr [name=corners] {width:1.15em;height:1.15em;vertical-align:middle}
+.pay-code label {margin-top:12px}

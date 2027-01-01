@@ -151,3 +151,8 @@
   .planning-lab .pl-summary div { padding: 10px; }
   .planning-lab .pl-summary b { font-size: 16px; }
 }
+.gift-print {background:#f3f6ff;padding:20px;border:2px solid #24478c;border-radius:20px}
+@media print {
+  body:has(>.gift-print)>:not(.gift-print) {display:none!important}
+  body>.gift-print {display:block!important}
+}

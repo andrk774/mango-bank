@@ -357,3 +357,145 @@ def rate_case(req: Request, item: Token, verdict: Literal["check", "clear"]):
         if changed.rowcount != 1:
             s.error("Оценка уже дана или нет доступа.", 409)
         return {"accepted": True}
+
+
+# A private classroom ledger. Amounts here are whole *example* roubles.
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS practice_gifts(
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES profiles,
+ cost INTEGER NOT NULL, face INTEGER NOT NULL, balance INTEGER NOT NULL,
+ replacement TEXT REFERENCES practice_gifts, previous TEXT REFERENCES practice_gifts,
+ CHECK(balance BETWEEN 0 AND face));
+CREATE INDEX IF NOT EXISTS practice_gift_owner ON practice_gifts(owner);
+CREATE TABLE IF NOT EXISTS practice_sales(
+ id TEXT PRIMARY KEY, card TEXT NOT NULL REFERENCES practice_gifts,
+ goods INTEGER NOT NULL, delivery INTEGER NOT NULL, used INTEGER NOT NULL,
+ remaining INTEGER NOT NULL, cancelled INTEGER);
+CREATE INDEX IF NOT EXISTS practice_sales_by_card ON practice_sales(card);
+"""
+GiftValue = Annotated[int, Field(strict=True, ge=0, le=1000000)]
+
+
+class GiftIssue(Input):
+    cost: GiftValue
+    face: GiftValue
+
+
+class GiftPurchase(Input):
+    card: Token
+    goods: GiftValue
+    delivery: GiftValue
+    use: GiftValue
+
+
+def own_gift(c, owner, card):
+    item = c.execute(
+        "SELECT * FROM practice_gifts WHERE owner=? AND id=?", (owner, card)
+    ).fetchone()
+    if not item:
+        s.error("Сертификат не найден", 404)
+    return item
+
+
+@router.get("/gifts")
+def gifts(req: Request):
+    with s.db() as c:
+        owner = s.user(c, req)
+        cards = rows(
+            c, "SELECT * FROM practice_gifts WHERE owner=? ORDER BY rowid DESC", owner
+        )
+        sales = rows(
+            c,
+            """SELECT p.* FROM practice_sales p JOIN practice_gifts g ON g.id=p.card
+            WHERE g.owner=? ORDER BY p.rowid DESC""",
+            owner,
+        )
+        return {
+            "cards": cards,
+            "sales": sales,
+            "liability": sum(card["balance"] for card in cards),
+            "revenue": sum(row["goods"] for row in sales if not row["cancelled"]),
+            "demo": sum(
+                row["goods"] + row["delivery"] - row["used"]
+                for row in sales
+                if not row["cancelled"]
+            ),
+        }
+
+
+@router.post("/gifts")
+def issue_gift(req: Request, d: GiftIssue):
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        if not d.face:
+            s.error("Укажите положительный номинал.")
+        card = uuid.uuid4().hex
+        c.execute(
+            "INSERT INTO practice_gifts VALUES(?,?,?,?,?,NULL,NULL)",
+            (card, owner, d.cost, d.face, d.face),
+        )
+        return {"card": card}
+
+
+@router.post("/gifts/pay")
+def gift_sale(req: Request, d: GiftPurchase):
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        gift = own_gift(c, owner, d.card)
+        if gift["replacement"] or not 0 < d.use <= min(gift["balance"], d.goods):
+            s.error("Примените действующий остаток только к товарам.", 409)
+        remaining = gift["balance"] - d.use
+        c.execute("UPDATE practice_gifts SET balance=? WHERE id=?", (remaining, d.card))
+        sale = uuid.uuid4().hex
+        c.execute(
+            "INSERT INTO practice_sales VALUES(?,?,?,?,?,?,NULL)",
+            (sale, d.card, d.goods, d.delivery, d.use, remaining),
+        )
+        return {
+            "sale": sale,
+            "remaining": remaining,
+            "demo": d.goods - d.use + d.delivery,
+        }
+
+
+@router.post("/gifts/{card}/replace")
+def replace_gift(req: Request, card: Token):
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        old = own_gift(c, owner, card)
+        if old["replacement"] or not old["balance"]:
+            s.error("Нет действующего остатка.", 409)
+        new = uuid.uuid4().hex
+        c.execute(
+            "INSERT INTO practice_gifts VALUES(?,?,0,?,?,NULL,?)",
+            (new, owner, old["balance"], old["balance"], card),
+        )
+        c.execute(
+            "UPDATE practice_gifts SET balance=0,replacement=? WHERE id=?", (new, card)
+        )
+        return {"card": new, "balance": old["balance"]}
+
+
+@router.post("/gifts/{sale}/cancel")
+def cancel_gift_sale(req: Request, sale: Token):
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        row = c.execute("SELECT * FROM practice_sales WHERE id=?", (sale,)).fetchone()
+        if not row:
+            s.error("Покупка не найдена", 404)
+        gift = own_gift(c, owner, row["card"])
+        if not row["cancelled"]:
+            while gift["replacement"]:
+                gift = own_gift(c, owner, gift["replacement"])
+            # A refund after reissue increases the available value of the live card.
+            c.execute(
+                "UPDATE practice_gifts SET balance=balance+?,face=max(face,balance+?) WHERE id=?",
+                (row["used"], row["used"], gift["id"]),
+            )
+            c.execute(
+                "UPDATE practice_sales SET cancelled=? WHERE id=?", (s.now(), sale)
+            )
+        return {
+            "gift": row["used"],
+            "demo": row["goods"] - row["used"] + row["delivery"],
+        }

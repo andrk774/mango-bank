@@ -414,7 +414,9 @@ const MangoCalculators = (() => {
         all = materials + x.setup,
         good = x.count - x.waste;
       const part = Math.round(all * x.share) / 100,
-        unit = (x.grams * x.cost) / 1000;
+        raw = x.grams * x.cost,
+        unit = raw / 1000,
+        margin = x.price * 1000 - raw;
       return {
         Сырьё: money(materials),
         "Подготовка партии": money(x.setup),
@@ -426,9 +428,9 @@ const MangoCalculators = (() => {
           ? show((unit * 100) / x.price) + "%"
           : "Нет цены",
         "До окупаемости наладки без брака":
-          x.price <= unit
+          margin <= 0
             ? "Нерентабельно"
-            : Math.max(1, ceil(x.setup / (x.price - unit))) + " изделий",
+            : Math.max(1, ceil((x.setup * 1000) / margin)) + " изделий",
       };
     },
   );
@@ -958,6 +960,614 @@ const MangoCalculators = (() => {
         "Совпадение двух введённых оценок":
           x.first === x.second ? "Согласовано" : "Отложить до согласования",
       };
+    },
+  );
+
+  // Dates are calendar days in these worksheets, never instants at the student's timezone.
+  const plusDays = (iso, n) =>
+    new Date(Date.parse(iso) + 86400000 * n).toISOString().slice(0, 10);
+  const csv = (s) =>
+    s
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  const pairs = (s, count) =>
+    s.split(";").map((row) => {
+      const cells = row.split(",").map((v) => v.trim());
+      need(
+        cells.length === count && cells.every(Boolean),
+        "Уточните строку. Поля разделяйте запятой, строки — точкой с запятой.",
+      );
+      return cells;
+    });
+  const amountOf = (v) => list(v)[0];
+  const validDay = (s) => {
+    need(
+      /^20\d\d-\d\d-\d\d$/.test(s) &&
+        Number.isFinite(Date.parse(s)) &&
+        plusDays(s, 0) === s,
+      "Уточните дату в формате ГГГГ-ММ-ДД.",
+    );
+    return s;
+  };
+
+  add(
+    "seasonal",
+    "Долг при сезонной выручке",
+    {
+      start: date("Первый месяц", "2028-01-01"),
+      debt: n("Долг, ₽", 400, 1),
+      weights: text("Месячные веса через запятую", "1,3"),
+      revenue: text("Плановая выручка по месяцам, ₽", "100,300"),
+      actual: text("Факт по месяцам, ₽ или — для расчёта с задержкой", "—"),
+      delay: n("Сдвиг поступлений, мес.", 0, 0, 120),
+      annual: pct("Ставка годовых, %", 0),
+      balloon: pct("Финальный взнос, %", 0),
+      minimum: n("Минимум основного долга в месяц, ₽", 0),
+    },
+    (x) => {
+      const weights = list(x.weights),
+        total = sum(weights),
+        actual = list(x.revenue);
+      need(total > 0, "Уточните поступления. Все веса равны нулю.");
+      const end = x.debt * x.balloon;
+      const rest = x.debt * 100 - end - weights.length * x.minimum * 100;
+      need(rest >= 0, "Минимумы и финальный взнос превышают долг.");
+      const observations = x.actual.trim() === "—" ? null : list(x.actual);
+      need(
+        !observations || observations.length === weights.length,
+        "Для факта нужна одна сумма на каждый месяц.",
+      );
+      const rows = [],
+        periods = new Map(),
+        seasons = new Map();
+      let balance = x.debt * 100,
+        cash = 0,
+        reserve = 0,
+        acc = 0;
+      const [year, month] = x.start.split("-").map(Number);
+      weights.forEach((w, i) => {
+        // Rounded cumulative shares keep both the final sum and zero-weight months exact.
+        const main =
+          Math.round(((acc + w) * rest) / total) -
+          Math.round((acc * rest) / total) +
+          x.minimum * 100 +
+          (i === weights.length - 1 ? end : 0);
+        const interest = Math.round((balance * x.annual) / 1200);
+        const now = new Date(Date.UTC(year, month - 1 + i, 1)),
+          mo = now.getUTCMonth();
+        const quarter =
+          now.getUTCFullYear() + " · " + (floor(mo / 3) + 1) + " кв.";
+        periods.set(quarter, (periods.get(quarter) || 0) + main + interest);
+        const label = ["Зима", "Весна", "Лето", "Осень"][
+          floor(((mo + 1) % 12) / 3)
+        ];
+        const paid =
+          (observations ? observations[i] : actual[i - x.delay] || 0) * 100;
+        const season = seasons.get(label) || [0, 0];
+        seasons.set(label, [
+          season[0] + (actual[i] || 0) * 100,
+          season[1] + paid,
+        ]);
+        balance -= main;
+        cash += paid - main - interest;
+        reserve = Math.max(reserve, -cash);
+        acc += w;
+        rows.push({
+          date: now.toISOString().slice(0, 7),
+          main,
+          interest,
+          deficit: main + interest - paid,
+          cash,
+        });
+      });
+      const top = rows
+        .filter((r) => r.deficit > 0)
+        .sort((a, b) => b.deficit - a.deficit)
+        .slice(0, 3);
+      const share = (i, v) => {
+        const total = sum([...seasons.values()].map((s) => s[i]));
+        return total ? show((v * 100) / total) + "%" : "нет базы";
+      };
+      return {
+        "Основной долг по месяцам": rows
+          .map((r) => money(r.main / 100))
+          .join(" · "),
+        "Проценты по месяцам": rows
+          .map((r) => money(r.interest / 100))
+          .join(" · "),
+        "В том числе финальный взнос": money(end / 100),
+        "Первый непокрытый месяц": rows.find((r) => r.cash < 0)?.date || "Нет",
+        "Стартовый резерв": money(reserve / 100),
+        "Наибольший дефицит":
+          top.map((r) => r.date + " · " + money(r.deficit / 100)).join(" / ") ||
+          "Нет",
+        ...Object.fromEntries(
+          [...periods].map(([k, v]) => [k, money(v / 100)]),
+        ),
+        ...Object.fromEntries(
+          [...seasons].map(([k, [a, b]]) => [
+            k,
+            "План " +
+              money(a / 100) +
+              " · факт " +
+              money(b / 100) +
+              " · разница " +
+              money((b - a) / 100) +
+              " · доли " +
+              share(0, a) +
+              " → " +
+              share(1, b),
+          ]),
+        ),
+      };
+    },
+  );
+
+  add(
+    "homeCover",
+    "Имущество и учебное страхование",
+    {
+      inventory: text(
+        "Вещь, помещение, цена ₽, проверено · строки через ;",
+        "Телевизор,зал,7000,2026-02-01;Стол,кухня,3000,2027-08-01",
+      ),
+      today: date("Сверка на", "2028-01-01"),
+      age: n("Порог давности, дней", 365),
+      wear: pct("Износ, %", 30),
+      shares: text("Доли владельцев, %", "60,40"),
+      perItem: n("На вещь, ₽", 5000),
+      limit: n("Общая защита, ₽", 10000),
+      cause: text("Случай", "пожар"),
+      rules: text("Покрываемые случаи", "пожар,затопление"),
+      events: text("Убытки по порядку, ₽", "300,500"),
+      threshold: n("Условная франшиза, ₽", 0),
+      premium: n("Годовая премия, ₽", 900),
+    },
+    (x) => {
+      const items = new Map(),
+        rooms = new Map();
+      for (const [id, room, price, stamp] of pairs(x.inventory, 4))
+        items.set(id, {
+          id,
+          room,
+          price: amountOf(price),
+          stamp: validDay(stamp),
+        });
+      const entries = [...items.values()],
+        total = sum(entries.map((e) => e.price)),
+        shares = list(x.shares, 100);
+      need(sum(shares) <= 100, "Сумма долей превышает 100%.");
+      for (const e of entries)
+        rooms.set(e.room, (rooms.get(e.room) || 0) + e.price);
+      const covered = csv(x.rules.toLowerCase()).includes(
+        x.cause.trim().toLowerCase(),
+      );
+      let balance = x.limit,
+        cost = x.premium;
+      const payments = list(x.events).map((loss) => {
+        const pay =
+          covered && loss > x.threshold
+            ? Math.min(balance, x.perItem, loss)
+            : 0;
+        balance -= pay;
+        cost += loss - pay;
+        return money(pay) + " · за свой счёт " + money(loss - pay);
+      });
+      return {
+        Стоимость: money(total),
+        Комнаты: [...rooms].map(([k, v]) => k + " · " + money(v)).join(" / "),
+        Доли: shares.map((p) => money((p * total) / 100)).join(" · "),
+        "Замена до и после износа": entries
+          .map(
+            (e) =>
+              e.id +
+              " · " +
+              money(e.price) +
+              " → " +
+              money((e.price * (100 - x.wear)) / 100),
+          )
+          .join(" / "),
+        Обновить:
+          entries
+            .filter(
+              (e) =>
+                (Date.parse(x.today) - Date.parse(e.stamp)) / 86400000 > x.age,
+            )
+            .map((e) => e.id)
+            .join(", ") || "Нет",
+        Случай: covered ? "Покрыт" : "Исключение",
+        Выплаты: payments.join(" / "),
+        "Остаток лимита": money(balance),
+        "Без происшествий": money(x.premium),
+        "С происшествиями": money(cost),
+      };
+    },
+  );
+
+  add(
+    "invoice",
+    "Отсрочка по накладным",
+    {
+      bills: text(
+        "Поставщик, договор, №, сумма ₽, отгрузка, приёмка · строки через ;",
+        "А,1,17,1000,2028-01-01,2028-01-05;Б,2,17,500,2028-01-03,2028-01-06",
+      ),
+      selected: n("Номер строки для сверки", 1, 1, 50),
+      asOf: date("Дата акта", "2028-01-31"),
+      limit: n("Лимит по договору, ₽", 1200),
+      days: n("Отсрочка, дней", 10),
+      accept: flag("Считать от приёмки"),
+      paid: n("Оплачено, ₽", 350),
+      when: date("Дата оплаты", "2028-01-20"),
+      dispute: n("Оспаривается, ₽", 200),
+      dates: text("Обещания клиента", "2028-01-12,2028-01-17"),
+      advance: n("Финансирование, ₽", 900),
+      fee: n("Комиссия, ₽", 20),
+      reduction: n("Скидка на том же сроке, ₽", 150),
+      stop: flag("Прекратить отсрочку на будущие поставки"),
+    },
+    (x) => {
+      const entries = pairs(x.bills, 6),
+        seen = new Set(),
+        result = {};
+      need(x.selected <= entries.length, "Укажите строку накладной.");
+      let selected;
+      entries.forEach(([supplier, contract, id, price, sent, accepted], i) => {
+        const key = [supplier, contract, id].join(" · ");
+        need(!seen.has(key), "Повтор поставщика, договора и номера.");
+        seen.add(key);
+        need(
+          validDay(sent) <= validDay(accepted),
+          "Дата приёмки раньше отгрузки.",
+        );
+        const due = plusDays(x.accept ? accepted : sent, x.days);
+        const net =
+          (sent <= x.asOf ? amountOf(price) : 0) -
+          (i === x.selected - 1 && x.when <= x.asOf ? x.paid : 0);
+        const debt = Math.max(0, net);
+        result[key] =
+          "До " +
+          due +
+          " · долг " +
+          money(debt) +
+          " · аванс " +
+          money(Math.max(0, -net));
+        if (i === x.selected - 1) selected = debt;
+      });
+      need(x.dispute <= selected, "Спор превышает непогашенную сумму.");
+      return {
+        ...result,
+        "Доступно по лимиту": money(Math.max(0, x.limit - selected)),
+        Бесспорно: money(selected - x.dispute),
+        "Обещано и оплачено":
+          csv(x.dates).map(validDay).join(" → ") +
+          " · " +
+          (x.when <= x.asOf && x.paid ? x.when : "Нет оплаты"),
+        "Новые отгрузки": x.stop ? "Без отсрочки" : x.days + " дн.",
+        "Получить сразу": money(x.advance - x.fee),
+        "Скидка минус комиссия": money(x.reduction - x.fee),
+      };
+    },
+  );
+
+  add(
+    "liquidity",
+    "Календарь поступлений магазина",
+    {
+      date: date("Продажа", "2028-01-28"),
+      time: n("Час продажи", 14, 0, 23),
+      cutoffs: text("Провайдер, час отсечки · строки через ;", "А,15;Б,13"),
+      lag: n("Рабочих дней до выплаты", 1, 0, 365),
+      work: text("Рабочие выходные или —", "2028-01-29"),
+      closed: text("Исключения или —", "2028-01-31"),
+      until: date("Календарь известен по", "2028-03-01"),
+      promised: date("Обещано", "2028-01-28"),
+      received: date("Получено", "2028-01-31"),
+      hour: n("Время получения, час", 15, 0, 23),
+      gross: n("К получению, ₽", 1000),
+      part: n("Уже поступило, ₽", 700),
+      held: n("Удержано из остатка, ₽", 0),
+      release: date("Освобождение", "2028-02-06"),
+      asOf: date("Срез на", "2028-01-31"),
+      fast: n("Выигрыш, дней", 2),
+      extra: n("Доплата, ₽", 40),
+      cash: n("Утром было, ₽", 200),
+      bills: n("Обязательно до полудня, ₽", 150),
+      week: text("Поступления по дням недели, ₽", "800,0,0,0,0,0,0"),
+      costs: text("Платежи недели, ₽", "0,0,700,0,0,0,0"),
+    },
+    (x) => {
+      need(
+        x.held + x.part <= x.gross,
+        "Освобождение и полученная часть превышают всю выплату.",
+      );
+      const isWork = (d) =>
+        !csv(x.closed).includes(d) &&
+        (csv(x.work).includes(d) || ![0, 6].includes(new Date(d).getUTCDay()));
+      const output = {};
+      for (const [name, hour] of pairs(x.cutoffs, 2)) {
+        const cut = amountOf(hour);
+        need(cut <= 23, "Уточните час отсечки.");
+        let d = x.date,
+          wait = x.lag + (x.time >= cut ? 1 : 0);
+        for (let i = 0; i < 730 && d <= x.until && (wait || !isWork(d)); i++) {
+          d = plusDays(d, 1);
+          if (isWork(d) && wait) wait--;
+        }
+        output["Уточнено · " + name] =
+          d > x.until || wait || !isWork(d) ? "Срок неизвестен" : d;
+      }
+      let delay = 0;
+      const days = (Date.parse(x.received) - Date.parse(x.promised)) / 86400000;
+      need(days <= 3660, "Для сравнения укажите период менее десяти лет.");
+      for (let n = 1; n <= days; n++)
+        delay += Number(isWork(plusDays(x.promised, n)));
+      const payments = list(x.week),
+        costs = list(x.costs);
+      need(
+        payments.length === 7 && costs.length === 7,
+        "Нужны ровно семь дней недели.",
+      );
+      const minimum = (skip) => {
+        let amount = x.cash;
+        return Math.min(
+          ...payments.map(
+            (p, i) => (amount += (i === skip ? 0 : p) - costs[i]),
+          ),
+        );
+      };
+      const credited = x.received <= x.asOf ? x.part : 0,
+        free = x.release <= x.asOf ? x.held : 0;
+      return {
+        Обещано: x.promised,
+        ...output,
+        Опоздание:
+          x.received > x.until ? "Срок неизвестен" : delay + " раб. дн.",
+        Ускорение: x.fast + " дн. · " + money(x.extra),
+        Освобождение: x.release + " · " + money(x.held),
+        "Получено на дату": money(credited + free),
+        "Остаток на следующий день": money(x.gross - credited - free),
+        "До полудня": money(
+          x.cash +
+            (x.received === x.asOf && x.hour < 12 ? credited : 0) -
+            x.bills,
+        ),
+        "Минимум недели": money(minimum(-1)),
+        "Без крупнейшей выплаты": money(
+          minimum(payments.indexOf(Math.max(...payments))),
+        ),
+      };
+    },
+  );
+  add(
+    "tuition",
+    "Учёба и потери заработка",
+    {
+      year: n("Курс", 2, 1, 20),
+      fees: text("Плата за два семестра, ₽", "2500,2500"),
+      books: text("Книги за два семестра, ₽", "500,200"),
+      grant: n("Грант на книги за год, ₽", 1000),
+      living: n("Проживание за семестр, ₽", 12000),
+      intern: n("Практика за год, ₽", 1000),
+      raise: pct("Повышение, %", 10),
+      from: n("С курса", 3, 1, 20),
+      extra: n("Дополнительных семестров проживания", 0, 0, 12),
+      units: n("Зачтено единиц", 10, 1),
+      retakes: n("Пересдачи, ₽", 0),
+      license: n("Лицензии, ₽", 0),
+      rent: n("Аренда, ₽", 0),
+      food: n("Питание в месяц, ₽", 5000),
+      wait: n("Месяцев до стипендии", 1, 0, 24),
+      equipment: text(
+        "Покупка, цена ₽ по всем программам · строки через ;",
+        "Ноутбук,30000;Ноутбук,30000",
+      ),
+      shift: n("Начало смены, ч", 10, 0, 23),
+      end: n("Конец смены, ч", 18, 1, 24),
+      start: n("Начало занятий, ч", 8, 0, 23),
+      finish: n("Конец занятий, ч", 12, 1, 24),
+      rate: n("Доход за час, ₽", 300),
+    },
+    (x) => {
+      const fees = list(x.fees),
+        books = list(x.books);
+      need(fees.length === 2 && books.length === 2, "Введите по две суммы.");
+      need(
+        x.shift < x.end && x.start < x.finish,
+        "Уточните начало и конец в пределах дня.",
+      );
+      let grant = x.grant;
+      const terms = fees.map((f, i) => {
+        const covered = Math.min(books[i], grant);
+        grant -= covered;
+        return (
+          (f * (100 + (x.year >= x.from ? x.raise : 0))) / 100 +
+          books[i] -
+          covered +
+          x.living +
+          (i ? x.intern + x.retakes : x.license + x.rent)
+        );
+      });
+      const assets = new Map();
+      for (const [id, value] of pairs(x.equipment, 2)) {
+        need(
+          !assets.has(id) || assets.get(id) === +value,
+          "Уточните цену общей покупки.",
+        );
+        assets.set(id, amountOf(value));
+      }
+      const gear = sum([...assets.values()]);
+      return {
+        "Первый семестр": money(terms[0]),
+        "Второй семестр": money(terms[1]),
+        Год: money(sum(terms)),
+        "Неиспользованный грант": money(grant),
+        "Перенос окончания": money(x.extra * x.living),
+        Зачтено: x.units,
+        "За признанную единицу": money(sum(terms) / x.units),
+        "Общие покупки": money(gear),
+        "До стипендии с оплатой первого семестра": money(
+          terms[0] + gear + x.food * x.wait,
+        ),
+        "Упущенный доход": money(
+          Math.max(0, Math.min(x.end, x.finish) - Math.max(x.shift, x.start)) *
+            x.rate,
+        ),
+      };
+    },
+  );
+  add(
+    "renovate",
+    "Смета ремонта",
+    {
+      lots: text(
+        "Материал, площадь, проёмы в м² · строки через ;",
+        "Краска,4,0;Краска,4,0",
+      ),
+      pack: n("В упаковке, м²", 10, 1),
+      unit: n("В тарифе, м²", 100, 1),
+      charge: n("Стоимость по тарифу, ₽", 15000),
+      included: text("Материалы в комплексной цене или —", "—"),
+      plan: n("План работ, м²", 10),
+      accepted: n("Принято, м²", 3),
+      actual: n("Фактически, м²", 12),
+      old: n("Старая ставка, ₽", 400),
+      next: n("После пересмотра, ₽", 500),
+      extra: n("Новые работы, ₽", 200),
+      reserve: pct("Запас по неопределённым работам, %", 15),
+      uncertain: n("База запаса, ₽", 4000),
+      nights: n("Ночей переезда", 5),
+      night: n("Ночь, ₽", 2000),
+      phases: n("Доплата за этапность, ₽", 1500),
+      refund: n("Возврат излишков, ₽", 500),
+      delivery: n("Доставка, ₽", 150),
+    },
+    (x) => {
+      const area = new Map(),
+        result = {};
+      for (const [name, gross, opening] of pairs(x.lots, 3)) {
+        need(
+          !csv(x.included.toLowerCase()).includes(name.toLowerCase()),
+          name + " входит в договор. Уточните повторную строку.",
+        );
+        const net = amountOf(gross) - amountOf(opening);
+        need(net >= 0, "Проёмы больше стен.");
+        area.set(name, (area.get(name) || 0) + net);
+      }
+      for (const [name, v] of area)
+        result["Материал · " + name] = v + " м² · упаковок " + ceil(v / x.pack);
+      need(x.accepted <= x.actual, "Принято больше выполненного.");
+      const fixed = x.accepted * x.old,
+        remaining = x.actual - x.accepted,
+        final = fixed + remaining * x.next + x.extra;
+      return {
+        ...result,
+        "Цена за 1 м²": money(x.charge / x.unit),
+        Запас: money((x.uncertain * x.reserve) / 100),
+        Переезд: money(x.nights * x.night),
+        Этапность: money(x.phases),
+        "Принято по прежней цене": money(fixed),
+        "Возврат с доставкой": money(x.refund - x.delivery),
+        "Итого работ": money(final),
+        "Изменение объёма": money((x.actual - x.plan) * x.old),
+        "Изменение ставки": money(remaining * (x.next - x.old)),
+        "Новые работы": money(x.extra),
+        "Общее изменение": money(final - x.plan * x.old),
+      };
+    },
+  );
+  add(
+    "drawdown",
+    "Жизнь на накопления · учебная модель",
+    {
+      principal: n("Накоплено, ₽", 120000, 0, 100000000),
+      keep: n("Неприкосновенный резерв, ₽", 0, 0, 100000000),
+      withdraw: n("Нужная сумма ежемесячно, ₽", 1000),
+      months: n("Срок, мес.", 120, 1, 600),
+      annual: n("Годовые для расчёта равной выплаты, %", 0, 0, 50),
+      rates: text("Доходность по годам, % · далее цикл заново", "0"),
+      income: n("Доход в начале, ₽", 0),
+      drop: n("Снижение дохода, ₽", 0),
+      when: n("С месяца", 3, 1, 600),
+      future: n("Будущая сумма, ₽", 110),
+      inflation: pct("Рост цен за год, %", 10),
+      home: n("Жильё сегодня, ₽", 1000),
+      housing: pct("Рост цены жилья, %", 10),
+      food: n("Продукты сегодня, ₽", 1000),
+      groceries: pct("Рост цены продуктов, %", 5),
+    },
+    (x) => {
+      need(x.keep <= x.principal, "Резерв превышает накопления.");
+      const rates = x.rates.split(",").map((v) => {
+        need(
+          /^-?\d+$/.test(v.trim()) && +v >= -100 && +v <= 50,
+          "Укажите годовые ставки от −100 до 50.",
+        );
+        return +v;
+      });
+      const available = x.principal - x.keep,
+        r = x.annual / 1200;
+      const payment = r
+        ? (available * r) / (1 - (1 + r) ** -x.months)
+        : available / x.months;
+      const run = (months, sequence) => {
+        let capital = available * 100,
+          empty = 0,
+          missing = 0,
+          short = 0;
+        const payments = [];
+        for (let i = 0; i < months; i++) {
+          const rate = sequence[floor(i / 12) % sequence.length];
+          const desired =
+            Math.max(
+              0,
+              x.withdraw -
+                Math.max(0, x.income - (i + 1 >= x.when ? x.drop : 0)),
+            ) * 100;
+          capital = Math.max(0, capital + Math.round((capital * rate) / 1200));
+          need(Number.isSafeInteger(capital), "Сократите срок или доходность.");
+          const amount = Math.min(capital, desired);
+          capital -= amount;
+          if (amount) payments.push(money(amount / 100));
+          if (!capital && !empty) empty = i + 1;
+          if (amount < desired) {
+            short++;
+            missing += desired - amount;
+          }
+        }
+        return {
+          capital: money(capital / 100 + x.keep),
+          empty,
+          short,
+          missing: money(missing / 100),
+          payments,
+        };
+      };
+      const base = run(x.months, rates),
+        reverse = run(x.months, [...rates].reverse());
+      const result = {
+        Доступно: money(available),
+        "Равная выплата": money(payment),
+        "Месяцев с выплатами": base.payments.length,
+        "Первые 12 выплат": base.payments.slice(0, 12).join(" · ") || "Нет",
+        "Последняя выплата": base.payments.at(-1) || "Нет",
+        "Остаток с резервом": base.capital,
+        "Ставки в обратном порядке": reverse.capital,
+        "Непокрытых месяцев": base.short,
+        Недостача: base.missing,
+        "Будущая сумма": money(x.future),
+        "В ценах текущего года": money((x.future * 100) / (100 + x.inflation)),
+        "Жильё через год": money((x.home * (100 + x.housing)) / 100),
+        "Продукты через год": money((x.food * (100 + x.groceries)) / 100),
+      };
+      for (const years of [15, 20, 25]) {
+        const v = run(years * 12, rates);
+        result[years + " лет"] = v.empty
+          ? "Исчерпание · месяц " + v.empty
+          : v.capital;
+      }
+      return result;
     },
   );
 

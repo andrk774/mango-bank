@@ -158,6 +158,13 @@ def exercise(browser, base, users):
     )
     action("close")
     page.click("nav [data-act=home]")
+    page.click(".recent [data-act=guardReceipt][data-id='" + tx + "']")
+    action("trSchedule")
+    dialog.locator("select[name=period]").select_option("quarterly")
+    expect(dialog.locator(".tr-diff")).to_have_text(
+        "Изменения к отключённому поручению · периодичность"
+    )
+    action("close")
     # Mandatory pause must not look like a debit. Cancellation must leave the balance intact.
     draft("80000")
     dialog.locator("[type=submit]").click()

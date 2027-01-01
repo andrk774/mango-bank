@@ -519,3 +519,8 @@
     font-size: 13px;
   }
 }
+#mc-results [hidden] {display:none!important}
+.mc-matrix {min-width:0;max-width:100%}
+.mc-matrix th:nth-child(2),.mc-matrix td:nth-child(2) {position:sticky;left:0;background:#edf4ff;color:#102750;box-shadow:2px 0 0 #bac8de;z-index:1}
+.mc-matrix thead th:nth-child(2) {z-index:2}
+.mc-matrix input {width:150px;max-width:40vw}

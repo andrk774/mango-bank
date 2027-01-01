@@ -173,3 +173,8 @@ assert.match(output("requests")[0], /только ID/);
 assert.match(output("requests")[3], /Телефон из договора/);
 assert.match(output("requests")[4], /Отложить/);
 assert.match(output("requests", { target: "A21" })[2], /сохраняется/);
+// A 200 thousandth margin covers one rouble in exactly five units.
+const margin = { count: 5, grams: 100, cost: 198, price: 20, setup: 1 };
+assert.equal(output("batch", margin)[7], "5 изделий");
+assert.equal(output("batch", { ...margin, cost: 199 })[7], "10 изделий");
+assert.equal(output("batch", { ...margin, cost: 197 })[7], "4 изделий");

@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import controls
@@ -42,6 +42,29 @@ def integrity(c):
                 (SELECT tx FROM sent WHERE tx IS NOT NULL))"""
     ).fetchone():
         raise ValueError("Проводка без перевода")
+    version = c.execute("PRAGMA user_version").fetchone()[0]
+    if (
+        version >= 6
+        and c.execute(
+            """SELECT 1 FROM transfer_returns r
+           JOIN sent p ON p.name=r.owner AND p.k=r.k
+           JOIN ledger debit ON debit.name=p.name AND debit.tx=p.tx
+           JOIN ledger credit ON credit.name=r.owner AND credit.tx=r.original
+           GROUP BY r.owner,r.original
+           HAVING credit.amount<=0 OR sum(-debit.amount)>credit.amount
+              OR max(debit.counterparty IS NOT credit.counterparty)"""
+        ).fetchone()
+    ):
+        # Pending requests (no sent row) did not move funds.
+        raise ValueError("Возврат не соответствует зачислению")
+    if (
+        version >= 7
+        and c.execute(
+            """SELECT 1 FROM merchant_orders m LEFT JOIN bills b ON m.bill=b.id
+           WHERE b.id IS NULL OR m.owner IS NOT b.name"""
+        ).fetchone()
+    ):
+        raise ValueError("Владелец заказа не совпадает со счётом")
     if c.execute("PRAGMA user_version").fetchone()[0] >= 2:
         if c.execute(
             "SELECT 1 FROM bills b LEFT JOIN checks j ON b.id=j.bill WHERE j.bill IS NULL"
@@ -132,25 +155,110 @@ def sanitize(c):
     integrity(c)
 
 
+def required_space(source):
+    size = source.stat().st_size
+    try:
+        size += Path(str(source) + "-wal").stat().st_size
+    except FileNotFoundError:
+        pass
+    return 3 * size + 2**20
+
+
+@contextmanager
+def reserve_name(root, filename):
+    # O_EXCL protects both case-sensitive and case-insensitive volumes.
+    lock = root / ("." + filename.casefold() + ".creating")
+    lock.touch(mode=0o600, exist_ok=False)
+    try:
+        if any(p.name.casefold() == filename.casefold() for p in root.iterdir()):
+            raise FileExistsError(filename)
+        yield
+    finally:
+        lock.unlink()
+
+
+def copy_database(original, copy, timeout=30):
+    deadline = time.monotonic() + timeout
+
+    def progress(status, remaining, total):
+        if status != sqlite3.SQLITE_DONE and time.monotonic() >= deadline:
+            raise TimeoutError("База занята или перенос превысил лимит времени")
+
+    original.backup(copy, pages=256, progress=progress, sleep=0.05)
+
+
+def version_info(c):
+    version = c.execute("PRAGMA user_version").fetchone()[0]
+    if version > controls.VERSION:
+        raise ValueError(
+            f"Схема {version} требует сборку с поддержкой этой версии. Доступна {controls.VERSION}."
+        )
+    return {"schema": version, "minimum_reader_schema": version}
+
+
+def revocations(c):
+    result = {}
+    for table, where in (
+        ("family_access", "accepted IS NULL"),
+        ("guard_consent", "status='accepted'"),
+        ("transfer_schedules", "state='active'"),
+        ("permissions", "state='pending'"),
+        ("holds", "state='waiting'"),
+        ("cs_grants", "1"),
+        ("sessions", "1"),
+    ):
+        if c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone():
+            result[table] = c.execute(
+                f"SELECT count(*) FROM {table} WHERE {where}"
+            ).fetchone()[0]
+    return result
+
+
+def describe(c):
+    info = version_info(c)
+    info["created"] = created_at(c)
+    info["revoked"] = {}
+    if c.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='snapshot_revoked'"
+    ).fetchone():
+        info["revoked"] = dict(c.execute("SELECT consent,n FROM snapshot_revoked"))
+    return info
+
+
 def snapshot(filename, folder=None):
     if not re.fullmatch("[A-Za-z0-9_-][A-Za-z0-9._-]{0,100}\\.sqlite", filename):
         raise ValueError("Укажите имя новой копии .sqlite")
     root = Path(folder or s.HOME)
     target = root / filename
-    if shutil.disk_usage(root).free < 3 * (s.HOME / "bank.db").stat().st_size + 2**20:
+    if shutil.disk_usage(root).free < required_space(s.HOME / "bank.db"):
         raise OSError("Недостаточно места для копии")
-    with tempfile.TemporaryDirectory(dir=root) as tmp:
+    with reserve_name(root, filename), tempfile.TemporaryDirectory(dir=root) as tmp:
         draft = Path(tmp) / "snapshot"
         draft.touch(mode=0o600)
+        try:
+            probe = Path(tmp) / "probe"
+            os.link(draft, probe)
+            probe.unlink()
+        except OSError as exc:
+            raise OSError("Не удалось создать жёсткую ссылку в каталоге копий") from exc
         with (
-            closing(sqlite3.connect(s.HOME / "bank.db")) as original,
+            closing(sqlite3.connect(s.HOME / "bank.db", timeout=0.1)) as original,
             closing(sqlite3.connect(draft)) as copy,
         ):
-            original.backup(copy)
+            version_info(original)
+            copy_database(original, copy)
             created = s.now()
             copy.execute("PRAGMA journal_mode=DELETE")
             copy.execute("PRAGMA foreign_keys=ON")
+            counts = revocations(copy)
             sanitize(copy)
+            copy.execute(
+                "CREATE TABLE IF NOT EXISTS snapshot_revoked(consent TEXT PRIMARY KEY,n INTEGER)"
+            )
+            copy.execute("DELETE FROM snapshot_revoked")
+            copy.executemany("INSERT INTO snapshot_revoked VALUES(?,?)", counts.items())
             # Persist the creation time in the snapshot, not its filesystem timestamp.
             copy.execute(
                 "CREATE TABLE IF NOT EXISTS snapshot_time (created INTEGER NOT NULL)"
@@ -223,17 +331,24 @@ def restore(filename, folder):
             ) as original,
             closing(sqlite3.connect(draft)) as copy,
         ):
-            original.backup(copy)
+            version_info(original)
+            copy_database(original, copy)
+            transferred = time.monotonic()
             copy.execute("PRAGMA journal_mode=DELETE")
             copy.execute("PRAGMA foreign_keys=ON")
             before = integrity(copy)
             accounts = balances(copy)
             statuses = bill_states(copy)
-            created = created_at(copy)
+            info = describe(copy)
+            created = info["created"]
+            copy.execute("DROP TABLE IF EXISTS snapshot_revoked")
             if created is not None:
                 copy.execute("DROP TABLE snapshot_time")
                 copy.commit()
+            copy.commit()
+            checked = time.monotonic()
             controls.migrate(copy)
+            migrated = time.monotonic()
             sanitize(copy)
             if statuses != bill_states(copy):
                 raise ValueError("Статусы счетов после восстановления изменились")
@@ -247,10 +362,17 @@ def restore(filename, folder):
         target.mkdir(mode=0o700)
         (target / "OFFLINE").touch(mode=0o600)
         os.link(draft, target / "bank.db")
+    end = time.monotonic()
     return {
+        "snapshot": info,
+        "steps_seconds": {
+            "transfer": round(transferred - start, 3),
+            "migration": round(migrated - checked, 3),
+            "verification": round(checked - transferred + end - migrated, 3),
+        },
         "restored": str(target),
         "at": s.now(),
-        "seconds": round(time.monotonic() - start, 3),
+        "seconds": round(end - start, 3),
         "totals": before,
         "statuses": True,
         "backup_age_seconds": max(0, s.now() - created)
@@ -314,32 +436,68 @@ with s.db() as c:
     return info
 
 
-def newest(folder):
-    # Prefer dated snapshots. Old copies can be ordered only by file modification time.
+def newest(folder, *, usable=False):
+    # Keep drill-latest strict. For the health summary, ignore damaged or
+    # incompatible snapshots and verify candidates newest first.
     files = []
     for path in Path(folder).glob("*.sqlite"):
         if path.is_symlink() or not path.is_file():
             continue
-        with closing(
-            sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
-        ) as c:
-            stamp = created_at(c)
-        files.append((path, stamp))
-    return max(
-        files,
-        default=(None, None),
-        key=lambda x: (x[1] is not None, x[1] or 0, x[0].stat().st_mtime_ns, x[0].name),
-    )
+        try:
+            with closing(
+                sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
+            ) as c:
+                stamp = created_at(c)
+            files.append(
+                (
+                    stamp is not None,
+                    stamp or 0,
+                    path.stat().st_mtime_ns,
+                    path.name,
+                    path,
+                    stamp,
+                )
+            )
+        except (sqlite3.DatabaseError, ValueError, OSError):
+            if not usable:
+                raise
+    for *_, path, stamp in sorted(files, reverse=True):
+        if usable:
+            try:
+                with closing(
+                    sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
+                ) as c:
+                    version_info(c)
+                    integrity(c)
+                    balances(c)
+            except (sqlite3.DatabaseError, ValueError, OSError):
+                continue
+        return path, stamp
+    return None, None
 
 
 def status(folder):
     root = Path(folder)
-    _, stamp = newest(root)
+    path, stamp = newest(root, usable=True)
+    info, delta = None, None
+    if path:
+        with closing(
+            sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
+        ) as copy:
+            info = describe(copy)
+            # sent is append-only. Count completed transfers, never both ledger sides.
+            previous = copy.execute("SELECT count(*) FROM sent").fetchone()[0]
     with s.db() as c:
+        if info:
+            delta = max(
+                0, c.execute("SELECT count(*) FROM sent").fetchone()[0] - previous
+            )
         last = c.execute(
             "SELECT max(at) FROM audit WHERE event='restore.verified'"
         ).fetchone()[0]
     return {
+        "snapshot": info,
+        "transfers_since_snapshot": delta,
         "free_bytes": shutil.disk_usage(root).free,
         "backup_age_seconds": max(0, s.now() - stamp) if stamp is not None else None,
         "restore_age_seconds": s.now() - last if last else None,

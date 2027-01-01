@@ -29,21 +29,30 @@ CREATE TABLE IF NOT EXISTS transfer_schedules(
  UNIQUE(owner,k), CHECK(owner!=recipient), CHECK((state='active')=(next_at IS NOT NULL)),
  FOREIGN KEY(tx,owner) REFERENCES ledger(tx,name),
  FOREIGN KEY(last_tx,owner) REFERENCES ledger(tx,name));
+CREATE TABLE IF NOT EXISTS schedule_terms(
+ id TEXT PRIMARY KEY REFERENCES transfer_schedules ON DELETE CASCADE,
+ quarterly INTEGER NOT NULL, ceiling INTEGER, paid INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS schedule_actions(
+ id TEXT REFERENCES transfer_schedules ON DELETE CASCADE, due INTEGER,
+ status TEXT, reason TEXT, PRIMARY KEY(id,due));
 CREATE UNIQUE INDEX IF NOT EXISTS scheduled_payment
  ON transfer_schedules(owner,recipient,amount) WHERE state='active';
 CREATE INDEX IF NOT EXISTS schedule_due ON transfer_schedules(next_at,id) WHERE state='active';
 """
 
 VIEW = """
-SELECT t.id,t.tx,t.recipient,p.label,t.amount,t.period,t.next_at,t.state,
+SELECT t.id,t.tx,t.recipient,p.label,t.amount,
+       CASE WHEN m.quarterly THEN 'quarterly' ELSE t.period END period,
+       m.ceiling,coalesce(m.paid,0) paid,t.first_at,t.next_at,t.state,
        t.last_status,t.last_at,t.last_tx,t.reason
-FROM transfer_schedules t JOIN profiles p ON p.name=t.recipient WHERE t.owner=?
+FROM transfer_schedules t JOIN profiles p ON p.name=t.recipient LEFT JOIN schedule_terms m ON m.id=t.id WHERE t.owner=?
 """
 
 
 class Schedule(ctl.Input):
     tx: str = Field(pattern="^[0-9a-f]{32}$")
-    period: Literal["daily", "weekly", "monthly"]
+    period: Literal["daily", "weekly", "monthly", "quarterly"]
+    ceiling: int | None = Field(default=None, strict=True, gt=0, le=10**12)
     next_at: int = Field(strict=True, gt=0, le=4102444800)
     key: uuid.UUID
 
@@ -55,7 +64,13 @@ def schedules(req: Request):
         items = ctl.rows(
             c, VIEW + " ORDER BY t.next_at IS NULL,t.next_at,t.rowid DESC", owner
         )
-        return {"items": items, "now": s.now()}
+        history = ctl.rows(
+            c,
+            """SELECT a.* FROM schedule_actions a JOIN transfer_schedules t ON t.id=a.id
+            WHERE t.owner=? AND a.status='skipped' ORDER BY a.due DESC LIMIT 50""",
+            owner,
+        )
+        return {"items": items, "now": s.now(), "history": history}
 
 
 def source(c, owner, tx):
@@ -79,11 +94,12 @@ def create(req: Request, d: Schedule):
         owner = s.user(c, req)
         key = str(d.key)
         previous = c.execute(
-            "SELECT id,tx,period,first_at FROM transfer_schedules WHERE owner=? AND k=?",
+            """SELECT t.id,t.tx,CASE WHEN m.quarterly THEN 'quarterly' ELSE t.period END,
+            t.first_at,m.ceiling FROM transfer_schedules t LEFT JOIN schedule_terms m ON m.id=t.id WHERE owner=? AND k=?""",
             (owner, key),
         ).fetchone()
         if previous:
-            if previous[1:] != (d.tx, d.period, d.next_at):
+            if previous[1:] != (d.tx, d.period, d.next_at, d.ceiling):
                 s.error("Запрос уже использован с другими условиями", 409)
             return dict(
                 c.execute(VIEW + " AND t.id=?", (owner, previous["id"])).fetchone()
@@ -95,17 +111,61 @@ def create(req: Request, d: Schedule):
             s.error("Укажите будущее время в пределах года")
         recipient, amount = source(c, owner, d.tx)
         destination(c, s.profile(c, owner), recipient)
+        if d.ceiling is not None and amount > d.ceiling:
+            s.error("Лимит серии меньше первого перевода")
         sid = uuid.uuid4().hex
         if not c.execute(
             """INSERT INTO transfer_schedules
             (id,owner,k,tx,recipient,amount,period,first_at,next_at,state)
             VALUES(?,?,?,?,?,?,?,?,?,'active')
             ON CONFLICT(owner,recipient,amount) WHERE state='active' DO NOTHING""",
-            (sid, owner, key, d.tx, recipient, amount, d.period, d.next_at, d.next_at),
+            (
+                sid,
+                owner,
+                key,
+                d.tx,
+                recipient,
+                amount,
+                "monthly" if d.period == "quarterly" else d.period,
+                d.next_at,
+                d.next_at,
+            ),
         ).rowcount:
             s.error("Автоперевод этому получателю на такую сумму уже есть", 409)
+        c.execute(
+            "INSERT INTO schedule_terms(id,quarterly,ceiling) VALUES(?,?,?)",
+            (sid, d.period == "quarterly", d.ceiling),
+        )
         ctl.event(c, owner, "schedule.created", sid, "demo")
         return dict(c.execute(VIEW + " AND t.id=?", (owner, sid)).fetchone())
+
+
+class SkipDate(ctl.Input):
+    due: int = Field(strict=True, gt=0)
+
+
+@router.post("/{sid}/skip")
+def skip(req: Request, sid: str, d: SkipDate):
+    with s.db(True) as c:
+        owner = s.user(c, req)
+        ctl.require_fresh(c, req)
+        row = c.execute(
+            """SELECT t.*,coalesce(m.quarterly,0) quarterly FROM transfer_schedules t
+           LEFT JOIN schedule_terms m ON t.id=m.id WHERE t.id=? AND t.owner=?""",
+            (sid, owner),
+        ).fetchone()
+        if not row:
+            s.error("Автоперевод не найден", 404)
+        if row["next_at"] != d.due or d.due <= s.now():
+            s.error("Дата уже изменилась. Обновите расписание.", 409)
+        next_at = next_due(dict(row), d.due)
+        c.execute("UPDATE transfer_schedules SET next_at=? WHERE id=?", (next_at, sid))
+        c.execute(
+            "INSERT INTO schedule_actions VALUES(?,?,'skipped',?)",
+            (sid, d.due, "По решению владельца"),
+        )
+        ctl.event(c, owner, "schedule.skipped", sid, "demo")
+        return {"next_at": next_at}
 
 
 @router.post("/{sid}/cancel")
@@ -138,7 +198,7 @@ def revoke(c, owner=None):
 def next_due(row, now):
     """Jump directly to a future occurrence, preserving the original day and time."""
     due = row["next_at"]
-    if row["period"] != "monthly":
+    if row["period"] not in ("monthly", "quarterly"):
         step = DAY if row["period"] == "daily" else 7 * DAY
         return due + ((now - due) // step + 1) * step
     anchor = dt.datetime.fromtimestamp(row["first_at"], dt.UTC)
@@ -148,9 +208,15 @@ def next_due(row, now):
         day = min(anchor.day, calendar.monthrange(year, month)[1])
         return int(anchor.replace(year=year, month=month, day=day).timestamp())
 
-    year, month = current.year, current.month
-    at = in_month(year, month)
-    return at if at > now else in_month(year + month // 12, month % 12 + 1)
+    step = 3 if row.get("quarterly") or row["period"] == "quarterly" else 1
+    start = anchor.year * 12 + anchor.month - 1
+    current_month = current.year * 12 + current.month - 1
+    candidate = current_month - (current_month - start) % step
+    at = in_month(candidate // 12, candidate % 12 + 1)
+    if at > now:
+        return at
+    candidate += step
+    return in_month(candidate // 12, candidate % 12 + 1)
 
 
 def check(c, row, now):
@@ -189,8 +255,9 @@ def run_due(c):
     now = s.now()
     due = ctl.rows(
         c,
-        """SELECT * FROM transfer_schedules WHERE state='active' AND next_at<=?
-            ORDER BY next_at,id LIMIT 32""",
+        """SELECT t.*,m.quarterly,m.ceiling,m.paid FROM transfer_schedules t
+            LEFT JOIN schedule_terms m ON t.id=m.id WHERE state='active' AND next_at<=?
+            ORDER BY next_at,t.id LIMIT 32""",
         now,
     )
     for row in due:
@@ -198,6 +265,14 @@ def run_due(c):
         upcoming = next_due(row, now)
         if now - row["next_at"] >= DAY:
             reason = "Пропущен срок перевода"
+        elif (
+            row["ceiling"] is not None and row["amount"] + row["paid"] > row["ceiling"]
+        ):
+            state, upcoming, reason = (
+                "paused",
+                None,
+                "Достигнут лимит серии. Проверьте условия перед созданием нового расписания.",
+            )
         else:
             try:
                 order, target = check(c, row, now)
@@ -206,6 +281,16 @@ def run_due(c):
             else:
                 tx = execute_transfer(c, row["owner"], order, target, now)["tx"]
         status = "sent" if tx else "skipped"
+        if tx:
+            c.execute(
+                "UPDATE schedule_terms SET paid=paid+? WHERE id=?",
+                (row["amount"], row["id"]),
+            )
+        else:
+            c.execute(
+                "INSERT INTO schedule_actions VALUES(?,?,?,?)",
+                (row["id"], row["next_at"], status, reason),
+            )
         c.execute(
             """UPDATE transfer_schedules SET next_at=?,state=?,last_status=?,
                last_at=?,last_tx=?,reason=? WHERE id=?""",

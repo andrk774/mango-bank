@@ -14,6 +14,130 @@ window.compareInsights = (() => {
   const scrollTable = (caption, cols, rows) =>
     `<div tabindex="0" role="region" aria-label="${esc(caption)}" class="mci-table"><table><caption>${esc(caption)}</caption><thead><tr>${cols.map((t) => `<th scope="col">${t}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => (i ? `<td>${v}</td>` : `<th scope="row">${v}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
 
+  // Notes, the pinned column and blind rankings stay within one mounted comparison.
+  function matrix(container, row, quiz) {
+    if (!container || !row) return;
+    const options = row.offers.slice(),
+      preferences = [],
+      notes = new Map();
+    const reverse = row.request.kind === "deposit";
+    const best = (reverse ? Math.max : Math.min)(
+      ...options.map((o) => o.without),
+    );
+    let hidden = false,
+      blind = false,
+      pinned = options[0].provider;
+    function draw() {
+      const columns = options
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(b.provider === pinned) - Number(a.provider === pinned),
+        );
+      const name = (o) =>
+        blind ? "Вариант " + (options.indexOf(o) + 1) : esc(o.title);
+      const lines = [
+        ["Ставка", (o) => (o.rate_bps / 100).toLocaleString("ru-RU") + "%"],
+        [
+          "Итого",
+          (o) =>
+            sum(o.without) +
+            (o.without === best && !quiz ? " · лучший итог" : ""),
+        ],
+        ["Разница, ₽", (o) => sum(Math.abs(o.without - best))],
+        ...(row.request.kind === "loan"
+          ? [
+              ["Страховка", (o) => sum(o.extra)],
+              ["С ней", (o) => sum(o.with_extra)],
+            ]
+          : []),
+        ...(row.request.kind === "business"
+          ? [["В месяц", (o) => sum(o.fixed)]]
+          : []),
+      ];
+      const details = lines
+        .filter(([, fn]) => !hidden || new Set(columns.map(fn)).size > 1)
+        .map(([key, fn]) => [key, ...columns.map(fn)]);
+      const visible = columns.map((o) => name(o));
+      details.push([
+        "Сомнения",
+        ...columns.map(
+          (o, i) =>
+            '<input type="text" maxlength="100" placeholder="Только здесь" aria-label="Заметка · ' +
+            visible[i] +
+            '" data-note="' +
+            i +
+            '" value="' +
+            esc(notes.get(o.provider) || "") +
+            '">',
+        ),
+      ]);
+      details.push([
+        "Слева",
+        ...columns.map(
+          (o, i) =>
+            '<button class="link" type="button" data-pin="' +
+            i +
+            '">' +
+            (pinned === o.provider ? "Закреплено" : "Закрепить") +
+            "</button>",
+        ),
+      ]);
+      details.push([
+        "Порядок выбора",
+        ...columns.map(
+          (o, i) =>
+            '<button type="button" class="secondary" data-rank="' +
+            i +
+            '">' +
+            (preferences.includes(o)
+              ? "№ " + (preferences.indexOf(o) + 1)
+              : "Выбрать") +
+            "</button>",
+        ),
+      ]);
+      container.innerHTML =
+        '<button class="link" data-blind type="button">' +
+        (blind ? "Раскрыть названия" : "Сравнить без названий") +
+        "</button>" +
+        '<button class="link" data-distinct type="button">' +
+        (hidden ? "Все строки" : "Только различия") +
+        "</button>" +
+        scrollTable("Сравнение условий", ["Условия", ...visible], details) +
+        (preferences.length
+          ? "<p>Мой порядок · " + preferences.map(name).join(" → ") + "</p>"
+          : "");
+      for (const input of container.querySelectorAll("[data-note]"))
+        input.oninput = () =>
+          notes.set(columns[input.dataset.note].provider, input.value);
+      container.onclick = (e) => {
+        const el = e.target.closest("button");
+        if (!el) return;
+        if (el.hasAttribute("data-blind")) {
+          blind = !blind;
+          for (const node of container.parentElement?.querySelectorAll(
+            ".mc-cards,.mc-quiz,#mc-review,#mc-explain",
+          ) || [])
+            node.hidden = blind;
+        }
+        if (el.hasAttribute("data-distinct")) hidden = !hidden;
+        if (el.dataset.pin) pinned = columns[el.dataset.pin].provider;
+        if (el.dataset.rank) {
+          const chosen = columns[el.dataset.rank],
+            index = preferences.indexOf(chosen);
+          if (index < 0) preferences.push(chosen);
+          else preferences.splice(index, 1);
+        }
+        draw();
+      };
+    }
+    draw();
+  }
+  const pendingViews = new WeakMap();
+  function clear(area) {
+    pendingViews.delete(area);
+    area.replaceChildren();
+  }
   function observe(node, row) {
     if (
       !node ||
@@ -60,14 +184,23 @@ window.compareInsights = (() => {
 
   function loan(row, provider, r) {
     const title = row.offers.find((o) => o.provider === provider).title;
+    const peak = r.payments
+      .map((p) => ({
+        ...p,
+        total: p.payment + (p.month === 1 ? r.premium : 0),
+      }))
+      .reduce((a, b) => (a.total >= b.total ? a : b));
     return `<h3>${esc(title)} · график платежей</h3>
       <p class="mc-hint">Условия ${esc(row.version)}. Проценты рассчитаны на остаток долга и округлены до копейки за каждый месяц.</p>
       <div class="mci-stats">${stat("Основной долг", sum(r.principal))}${stat("Проценты", sum(r.interest))}${stat("Страховка разово", sum(r.premium))}</div>
+      <p>Пик со страховкой в первом месяце · месяц ${peak.month} · ${sum(peak.total)}</p>
+      <label>Месяц для разбора<select data-month>${r.payments.map((p) => '<option value="' + p.month + '">' + p.month + "</option>").join("")}</select></label>
+      <div aria-live="polite" data-ratio></div>
       ${scrollTable(
         "Платежи без разовой страховки",
         ["Месяц", "В счёт долга", "Проценты", "Платёж", "Остаток"],
         r.payments.map((p) => [
-          p.month,
+          "Месяц " + p.month,
           ...[p.principal, p.interest, p.payment, p.balance].map(sum),
         ]),
       )}
@@ -90,7 +223,9 @@ window.compareInsights = (() => {
               sum(p.turnover),
               sum(p.costs[t.old]),
               sum(p.costs[t.new]),
-              names[p.costs[t.old] < p.costs[t.new] ? t.old : t.new],
+              p.costs[t.old] === p.costs[t.new]
+                ? "Равная стоимость"
+                : names[p.costs[t.old] < p.costs[t.new] ? t.old : t.new],
             ]),
           ),
         )
@@ -113,10 +248,14 @@ window.compareInsights = (() => {
 
   async function explain(area, row, provider) {
     const o = row.offers.find((o) => o.provider === provider);
-    let content;
+    const marker = Symbol();
+    pendingViews.set(area, marker);
+    let content, terms;
     if (row.request.kind === "deposit") content = deposit(row, o);
     else {
       const response = await api("compare/explain/" + row.id);
+      if (pendingViews.get(area) !== marker) return;
+      terms = response[provider];
       content =
         row.request.kind === "loan"
           ? loan(row, provider, response[provider])
@@ -129,6 +268,25 @@ window.compareInsights = (() => {
       ?.addEventListener("input", () =>
         area.querySelector(".mci-output").replaceChildren(),
       );
+    const select = area.querySelector("[data-month]");
+    if (select) {
+      select.onchange = () => {
+        const p = terms.payments[Number(select.value) - 1];
+        area.querySelector("[data-ratio]").textContent =
+          "Месяц " +
+          p.month +
+          " · долг " +
+          sum(p.principal) +
+          " (" +
+          pct(p.principal, p.payment) +
+          ") · проценты " +
+          sum(p.interest) +
+          " (" +
+          pct(p.interest, p.payment) +
+          ")";
+      };
+      select.onchange();
+    }
     area.scrollIntoView({ block: "nearest" });
   }
   async function scenario(f, row, d) {
@@ -207,5 +365,5 @@ window.compareInsights = (() => {
    <section class="mc-box mci-panel"><h2>Возврат после напоминания</h2>
    <div class="mci-stats">${stat("Напоминания", m.reminded)}${stat("Затем сделали выбор", m.completed)}${stat("Отключали уведомления, чел.", m.opt_out)}</div></section>`;
   }
-  return { observe, explain, scenario, metrics };
+  return { observe, explain, scenario, metrics, matrix, clear };
 })();

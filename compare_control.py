@@ -460,3 +460,128 @@ def index(req: Request):
             ],
             "benchmarks": runs,
         }
+
+
+class Experiment(ctl.Input):
+    horizon: int = Field(strict=True, ge=1, le=90, default=7)
+    share_a: Bps = 5000
+    goal: Bps = 200
+    max_refusal: Bps = 2000
+
+
+def proportion(n, total):
+    """Wilson score interval for a binomial proportion, 95% confidence."""
+    if not total:
+        return None
+    z = 1.95996398454
+    p = n / total
+    d = 1 + z * z / total
+    center = (p + z * z / (2 * total)) / d
+    radius = z * (p * (1 - p) / total + z * z / (4 * total * total)) ** 0.5 / d
+    return {"rate": p, "low": max(0, center - radius), "high": min(1, center + radius)}
+
+
+def experiment(rows, now, config):
+    from collections import Counter, defaultdict
+
+    # Separate repeat exposure, tariff and product mix. Only aggregate counts leave the server.
+    assignments = {}
+    mixed = set()
+    visits = Counter()
+    variants = defaultdict(Counter)
+    by_product = defaultdict(Counter)
+    segments = defaultdict(Counter)
+    excluded = Counter()
+    window = config.horizon * compare.DAY
+    for row in rows:
+        if row["seen"] is None:
+            excluded["unseen"] += 1
+            continue
+        seen = row["seen"]
+        if seen < row["created"] or any(
+            v is not None and v < seen
+            for v in (row["accepted"], row["declined"], row["answered"])
+        ):
+            excluded["order"] += 1
+            continue
+        owner = row["owner"]
+        variant = assignments.setdefault(owner, row["variant"])
+        if variant != row["variant"]:
+            mixed.add(owner)
+            continue
+        visits[owner] += 1
+        if seen + window > now:
+            excluded["waiting"] += 1
+            continue
+        accepted = row["accepted"] is not None and row["accepted"] <= seen + window
+        refused = row["declined"] is not None and row["declined"] <= seen + window
+        kind = row["kind"]
+        period = "Первый" if visits[owner] == 1 else "Повторный"
+        for group in (
+            variants[variant],
+            by_product[variant, kind],
+            segments[variant, period, row["version"]],
+        ):
+            group.update({"all": 1, "chosen": int(accepted), "refused": int(refused)})
+
+    shared = {k for v, k in by_product if v == "A" and ("B", k) in by_product}
+    totals = []
+    for label in ("A", "B"):
+        group = variants[label]
+        count = group["all"]
+        adjusted = None
+        if shared:
+            adjusted = sum(
+                by_product[label, k]["chosen"] / by_product[label, k]["all"]
+                for k in shared
+            ) / len(shared)
+        totals.append(
+            {
+                "variant": label,
+                "n": count,
+                "conversion": proportion(group["chosen"], count),
+                "refusal": proportion(group["refused"], count),
+                "adjusted": adjusted,
+            }
+        )
+    population = Counter(assignments.values())
+    fraction = config.share_a / 10000
+    n = len(assignments)
+    imbalance = (
+        abs(population["A"] - fraction * n) > 3 * (n * fraction * (1 - fraction)) ** 0.5
+    )
+    gain = None
+    if all(r["n"] for r in totals):
+        gain = totals[1]["conversion"]["rate"] - totals[0]["conversion"]["rate"]
+    return {
+        "groups": totals,
+        "imbalance": imbalance,
+        "excluded": excluded,
+        "mixed": len(mixed),
+        "gain": gain,
+        "meets_goal": gain is not None and round(gain * 10000, 8) >= config.goal,
+        "review": any(
+            r["refusal"] and r["refusal"]["rate"] * 10000 > config.max_refusal
+            for r in totals
+        ),
+        "segments": [
+            {
+                "variant": v,
+                "visit": visit,
+                "version": version,
+                "n": stats["all"],
+                "chosen": stats["chosen"],
+            }
+            for (v, visit, version), stats in sorted(segments.items())
+        ],
+    }
+
+
+@router.post("/experiment")
+def experiment_report(req: Request, d: Experiment):
+    with s.db() as c:
+        curator(c, req)
+        rows = c.execute("""SELECT s.owner,s.variant,s.kind,s.version,s.created,s.accepted,g.declined,g.seen,g.answered
+            FROM compare_sessions s LEFT JOIN compare_signals g ON s.id=g.session_id
+            ORDER BY g.seen,s.created,s.rowid""")
+        return experiment(rows, s.now(), d)

@@ -12,6 +12,7 @@ async function planningLab(root) {
     practice: "Практикум",
     tokens: "Жетоны и сборы",
     scenarios: "Калькуляторы",
+    pressure:"Давление и пауза", atm:"Банкомат", gifts:"Сертификаты",
   };
   const lab = document.createElement("div");
   lab.className = "planning-lab";
@@ -394,6 +395,9 @@ async function planningLab(root) {
     }
     body.innerHTML = "<p>Загружаем…</p>";
     switch (tab) {
+      case "pressure": case "atm": case "gifts":
+        await PracticeDesk[tab](body);
+        break;
       case "tokens":
         await tokenScreen();
         break;
@@ -548,7 +552,7 @@ async function planningLab(root) {
       const cost = field.checked ? creditQuote.with_insurance : creditQuote.without_insurance;
       find("[data-pl-total]").textContent = "Итого " + cents(cost);
     }
-    if (field.name === "principal") {
+    if (field.name === "principal" && field.form?.querySelector("[data-pl-repay-total]")) {
       const output = find("[data-pl-repay-total]");
       try {
         output.textContent = "Платёж с процентами " + cents(

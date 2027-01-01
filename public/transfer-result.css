@@ -247,3 +247,9 @@ dialog:has([data-act=trPdf]) .deskitem small { overflow-wrap:anywhere; }
  .journal-changed {animation:receipt-delta 1s ease-out}
  @keyframes receipt-delta {from {background-color:#17b99e3b} to {background-color:transparent}}
 }
+.tr-refresh {display:block;overflow-wrap:anywhere;font-size:12px;margin-top:6px}
+.tr-person span:last-child {min-width:0;overflow-wrap:anywhere}
+.tr-haptic {font-size:12px;margin:6px auto}
+.tr-diff {color:#885408}
+#tr-fold[hidden] {display:none}
+@media(max-width:360px){#tr-amount{font-size:clamp(20px,8vw,30px);white-space:nowrap}}

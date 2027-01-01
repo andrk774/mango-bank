@@ -122,6 +122,7 @@ async function api(path, body, scope = data?.owner, signal, readResponse) {
     headers: {
       "Content-Type": "application/json",
       "X-Mango": "1",
+      ...(path==="transfer" ? {"X-Mango-Transfer-Keys":"1"} : {}),
       // load() discards drafts and reloads if the session changed on another tab.
       ...(actor && !path.startsWith("state?") ? { "X-Mango-User": actor } : {}),
       ...(scope ? { "X-Mango-Shop": scope } : {}),
@@ -176,7 +177,7 @@ function dialog(title, html, label = "", callback = null) {
 // Broadcast only an invalidation signal, never balances, receipts or usernames.
 const receiptSession = typeof BroadcastChannel === "function" ? new BroadcastChannel("mango-bank-login") : null;
 if(receiptSession)receiptSession.onmessage=()=>{
-  if(data && modal.open && modal.querySelector('[data-act="trPdf"],#receipt-list')){
+  if(data && modal.open && modal.querySelector('[data-act="trPdf"],#receipt-list,.tr-scene')){
     close();
     login();
   }
@@ -492,7 +493,7 @@ function finance() {
     .join("")}</div>
  <div class="grid"><section class="panel recent">
  ${title("Личные операции", btn("add", "Добавить", "Plus", "primary"))}
- <div class="actions csv">${btn("calcOpen","Финансовая мастерская","ChartPie","secondary")}${buyerTools.badge()}${btn("studyIndex","Группы с отдельным входом","Users","secondary")}${btn("lesson","Групповой урок","Users","secondary")}${btn("mission","Командировка","CalendarDays","secondary")}${btn("tripBudget","Импорт из Travel","Upload","secondary")}${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
+ <div class="actions csv">${btn("calcOpen","Финансовая мастерская","ChartPie","secondary")}${buyerTools.badge()}${btn("studyIndex","Группы с отдельным входом","Users","secondary")}${btn("lesson","Групповой урок","Users","secondary")}${btn("mission","Командировка","CalendarDays","secondary")}${btn("projectCosts","Сметы Studio и Router","ChartPie","secondary")}${btn("tripBudget","Импорт из Travel","Upload","secondary")}${btn("upload", "Импорт CSV", "Upload", "secondary")}${journalCsv("Скачать CSV", month)}</div>
  <div class="actions">${btn("compare", "Mango Compare", "ArrowRightLeft", "link") + btn("report", "Отчёт и прогноз", "ChartPie", "link")}${btn("family", "Семейный журнал", "Users", "link")}${btn("calendar", "Подписки", "CalendarDays", "link")}</div>${transactions(data.entries, true)}${t.count > 500 ? "<p>Показано 500 операций. Весь месяц доступен в CSV.</p>" : ""}</section>
  <div class="stack"><section class="panel">${title("Бюджеты", btn("budgetEdit", "Лимит", "Plus", "link"))}${budgets()}</section>
  <section class="panel summary">${title("По категориям")}${chart(data.personal)}</section></div></div>`;
@@ -692,6 +693,7 @@ async function act(a, id, button) {
   if (a === "lesson" && id) return deskAction(a, id);
   if (a.startsWith("lesson")) return classroom.act(a, id);
   if (a.startsWith("mission"))return missionLab.act(a,id);
+  if (a === "projectCosts") return projectCosts.open();
   if (a === "tripBudget") return bankTravel.open();
   if (a === "calcOpen") return bankWorkshop.open(id);
   if (a === "calcGroup") return bankWorkshop.groupView(id);

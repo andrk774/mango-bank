@@ -87,6 +87,7 @@ async function comparePage(root, target) {
     return `<section id="mc-results"><div class="line"><h2>${sum(row.request.amount)} · ${row.request.months} мес.</h2>
    <small>${esc(row.version)} · ${row.current ? "до " + stamp(row.expires) : "Расчёт устарел"}</small></div>
    ${!row.current ? "<p>Для нового выбора повторите расчёт.</p>" : ""}
+   <details class="mc-box"><summary>Таблица условий и скрытые названия</summary><div class="mc-matrix"></div></details>
    <div class="mc-cards">${options
      .map((o) => {
        const selected = row.choices.find(
@@ -133,6 +134,7 @@ async function comparePage(root, target) {
         ? `<section class="mc-box"><small>Реклама · Отдельно от результатов</small>${info.campaigns.map((a) => `<h3>${esc(a.title)} · ${esc(who[a.provider])}</h3><p>${esc(a.material)} · до ${esc(a.ends)}</p>${action("ad", "Сравнить на общих условиях", a.code)}`).join("")}</section>`
         : "") +
       `<p class="mc-hint">Ставки на ${date(info.as_of, { year: "numeric", month: "long", day: "numeric" })} · От 1 000 до 10 000 000 ₽. Расчёты сохраняются в вашей истории.</p>`;
+    compareInsights.matrix(body.querySelector(".mc-matrix"),row,!!body.querySelector(".mc-quiz"));
     compareInsights.observe(body.querySelector(".mc-offer"), row);
   }
   function review(id) {
@@ -230,6 +232,8 @@ async function comparePage(root, target) {
     const b = e.target.closest("[data-mc]");
     if (!b) return;
     const { mc, ref } = b.dataset;
+    if (mc === "explain") return compareInsights.explain(body.querySelector("#mc-explain"),row,ref).catch(showError);
+    if (mc === "hide") return compareInsights.clear(body.querySelector("#mc-explain"));
     run(async () => {
       if (mc === "tab") {
         if (ref === "catalog" || ref === "history") {
@@ -244,13 +248,6 @@ async function comparePage(root, target) {
         catalog();
       }
       if (mc === "open") open(ref);
-      if (mc === "explain")
-        return compareInsights.explain(
-          body.querySelector("#mc-explain"),
-          row,
-          ref,
-        );
-      if (mc === "hide") body.querySelector("#mc-explain").replaceChildren();
       if (mc === "ask-decline") {
         const outlet = body.querySelector("#mc-review");
         outlet.innerHTML = `<section class="mc-box"><h3>Закрыть сравнение?</h3><p>Расчёт останется в истории. Чтобы выбрать предложение, понадобится новый расчёт.</p><div class="actions">${action("decline", "Подтвердить отказ")}${action("cancel", "Продолжить выбор", "", "primary")}</div></section>`;
