@@ -165,13 +165,22 @@ def test_transfers(page, browser, url, users):
     login(helper, url, users, "max")
     page.evaluate("api('guardian',{helper:'max'})")
     helper.evaluate("api('helper/alex',{action:'accept'})")
-    page.evaluate(draft.replace("701", "702"))
-    expect(page.locator(".tr-scene")).to_have_attribute("data-result", "pending")
-    helper.evaluate("""async()=>{
-      const mine=await api('guardian');
-      const id=(mine.incoming||mine.items||mine.requests)[0].id;
-      await api('guardian/'+id,{decision:'allow'});
+    # Same parties and amount, different attempt. Queue order cannot identify a transfer.
+    other = page.evaluate("""async () => {
+      const args = {recipient: "anna", amount: 702, key: key()};
+      args.expected = (await api("transfer/preview", args)).expected;
+      return (await api("transfer", args)).pending;
     }""")
+    with page.expect_response(url + "/api/transfer") as transfer_response:
+        page.evaluate(draft.replace("701", "702"))
+    pending = transfer_response.value.json()["pending"]
+    assert other and pending and pending != other
+    expect(page.locator(".tr-scene")).to_have_attribute("data-result", "pending")
+    incoming = helper.evaluate("async () => (await api('guardian')).incoming")
+    assert {request["id"] for request in incoming} == {other, pending}
+    helper.evaluate("id => api('guardian/' + id, {decision:'allow'})", pending)
+    remaining = helper.evaluate("async () => (await api('guardian')).incoming")
+    assert [request["id"] for request in remaining] == [other]
     expect(page.locator(".tr-scene")).to_have_attribute(
         "data-result", "success", timeout=15000
     )
